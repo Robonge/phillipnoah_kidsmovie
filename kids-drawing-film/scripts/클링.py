@@ -69,17 +69,19 @@ def 프롬프트(번호):                   # 보낼 영어 글을 만들어 적
         return 줄들
     for c in 번호:
         x = d.get(str(c), {}); 그림들 = [폴더 / f"그림/컷{c:02d}_{k}.png" for k in (["첫", "끝"] if 끝그림(x) else ["첫"])]
-        빠짐 = [k for k in ("우리말", "영어", "초") if not x.get(k)] + [q.name for q in 그림들 if not q.exists()]
+        빠짐 = [k for k in ("우리말", "영어", "초") if not x.get(k)] + [q.name for q in 그림들[:1] if not q.exists()]; 끝없음 = len(그림들) > 1 and not 그림들[1].exists()
         if 빠짐: print(f"[고칠 것] 컷 {c}: {', '.join(빠짐)} 없음"); 나쁨 = 1; continue
         if x.get("종류") not in ("연기", "풍경"): print(f"[고칠 것] 컷 {c}: 종류는 '연기'나 '풍경'이어야 함"); 나쁨 = 1; continue
         if 끝그림(x) and x["초"] != 컷표[c]["길이"]: print(f"[고칠 것] 컷 {c}: 연기 컷은 끝 그림에서 끝나야 하므로 초({x['초']})와 대본의 길이({컷표[c]['길이']})가 같아야 함"); 나쁨 = 1
         if 말 := sorted({m.lower() for m in 겉모습.findall(x["영어"])}): print(f"[확인] 컷 {c}: 생김새를 적은 것 같음({', '.join(말)}). 캐릭터의 색, 옷, 외형이면 뺀다")
         if len(x["영어"].split()) > 30: print(f"[고칠 것] 컷 {c}: 영어가 {len(x['영어'].split())}단어(30단어 안으로 줄인다)"); 나쁨 = 1
-        x["프롬프트"] = 보낼글(c, x)
+        if 끝없음: print(f"[고칠 것] 컷 {c}: 끝 그림({그림들[1].name})이 아직 없음. 글은 먼저 보여줄 수 있지만 승인은 끝 그림이 생긴 뒤에 한다"); 나쁨 = 1; x.pop("프롬프트", None)
+        else: x["프롬프트"] = 보낼글(c, x)
         설명, 글 = 나눔(x["우리말"], 본, 폭 - 500), 나눔(우리말글(c), 작은, 폭 - 80); 위 = max(236 * len(그림들) + 10 * (len(그림들) - 1), 52 + 42 * len(설명)); 높이 = 위 + 33 * len(글) + 74
         im = Image.new("RGB", (폭, 높이), "white"); t = ImageDraw.Draw(im); t.text((460, 18), f"컷 {c}", font=굵은, fill="#1d5fb0"); t.text((460 + 굵은.getlength(f"컷 {c}  "), 24), f"{x['종류']} 컷 · {컷표[c]['길이']:g}초 · {x.get('번수', 3)}번 뽑기", font=작은, fill="#77746c")
         for i, q in enumerate(그림들):
-            im.paste(Image.open(q).convert("RGB").resize((420, 236), Image.LANCZOS), (20, 20 + 246 * i))
+            if q.exists(): im.paste(Image.open(q).convert("RGB").resize((420, 236), Image.LANCZOS), (20, 20 + 246 * i))
+            else: t.rectangle((20, 20 + 246 * i, 440, 256 + 246 * i), fill="#e9e7e1"); t.text((230, 138 + 246 * i), "아직 없음", font=작은, fill="#77746c", anchor="mm")
             if len(그림들) > 1: t.rectangle((20, 20 + 246 * i, 138, 52 + 246 * i), fill="white"); t.text((28, 20 + 246 * i), ("첫 화면", "끝 화면")[i], font=작은, fill="#1d5fb0")
         for i, 줄 in enumerate(설명): t.text((460, 70 + 42 * i), 줄, font=본, fill="black")
         t.rounded_rectangle((20, 위 + 32, 폭 - 20, 높이 - 10), 10, fill="#f3f2ee")

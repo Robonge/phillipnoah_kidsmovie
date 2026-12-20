@@ -23,6 +23,13 @@ def 글읽기(p):                      # 텍스트 파일이나 워드(.docx)의
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"; 몸 = ET.fromstring(zipfile.ZipFile(p).read("word/document.xml"))
     return "\n".join("".join("\n" if t.tag == w + "br" else t.text or "" for t in 문단.iter() if t.tag in (w + "t", w + "br")) for 문단 in 몸.iter(w + "p"))
 
+def 장정리(원문, 제목):              # "1장"처럼 장 제목만 있는 줄은 "01:" 번호로 바꾸고, 맨 앞의 작품 제목은 뺀다. 이야기가 아닌 말이 내레이션이나 컷에 섞이지 않게 한다
+    줄들 = 원문.splitlines(); 장 = r"\s*제?\s*(\d{1,2})\s*장\s*[.:]?\s*"
+    if not any(re.fullmatch(장, x) for x in 줄들): return 원문
+    맞춤 = lambda s: re.sub(r"[\s《》<>「」『』\"'“”‘’]", "", s); 첫 = next(i for i, x in enumerate(줄들) if x.strip())
+    if 제목 and 맞춤(줄들[첫]) == 맞춤(제목): 줄들 = 줄들[첫 + 1:]
+    return "\n".join(f"{int(m[1]):02d}:" if (m := re.fullmatch(장, x)) else x for x in 줄들).strip()
+
 def 스토리읽기(원문):               # "01: 글" 줄을 번호별로 모은다. 첫 줄에 번호가 없으면 줄글로 보고 빈 값을 돌려준다
     글, 번호 = {}, None; 줄들 = [x for x in 원문.splitlines() if x.strip()]
     if not 줄들 or not re.match(r"\s*\d{1,2}\s*[:.]", 줄들[0]): return 글
@@ -38,7 +45,7 @@ if not p.exists(): 막힘.append("정보.txt 없음")
 else: 막힘 += [f"정보.txt에 '{k}' 값이 없음" for k in 필수 if not 정보.get(k)]
 if p.exists() and 정보.get("보호자 동의") != "예": 알림.append("보호자 동의가 '예'로 적혀 있지 않음. 그림을 올리기 전에 확인")
 글파일 = [q for q in sorted([*입력.glob("*.txt"), *입력.glob("*.docx")]) if q.name != "정보.txt" and not q.name.startswith("~$")]
-원문 = 글읽기(글파일[0]).strip() if len(글파일) == 1 else ""
+원문 = 장정리(글읽기(글파일[0]).strip(), 정보.get("제목", "")) if len(글파일) == 1 else ""
 글 = 스토리읽기(원문); 줄글 = bool(원문) and not 글
 if not 글파일: 막힘.append("스토리 글이 없음. 스토리.txt나 스토리.docx를 넣어야 함")
 elif len(글파일) > 1: 막힘.append(f"스토리 글이 여러 개임. 하나만 남겨야 함: {', '.join(q.name for q in 글파일)}")
