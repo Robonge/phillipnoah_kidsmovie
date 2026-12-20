@@ -30,15 +30,11 @@ def 첫그림(번호):
 def 올리기(그림, 주소, 표):           # 파일 이름은 보내지 않는다
     r = 실행("curl", "-sS", "--fail-with-body", "-m", 120, "--form-string", f"ticket={표}", "-F", f"file=@{그림};filename=frame.png;type=image/png", 주소); print(r.stdout or r.stderr); return r.returncode
 
-def 소리글(c):                       # 등장인물의 목소리 설명은 모든 컷에 똑같은 글로 들어가야 목소리가 덜 달라진다
-    줄들, 목소리 = 컷표[c].get("대사", []), 대본.get("목소리", {}); 글 = ["AUDIO:"]
-    if 줄들: 글.append("Spoken lines in Korean, in this order, starting about 0.5 seconds in. Say each line exactly once, word for word, and add no other words:")
-    for i, 줄 in enumerate(줄들, 1):
-        누구 = "Off-screen narrator (nobody on screen moves their mouth)" if 줄["누가"] == "내레이션" else f"{줄['누가']}, on screen"
-        글.append(f"{i}. {누구}. Voice: {목소리.get(줄['누가'], '')}. Line: \"{줄['글']}\"")
-    if not 줄들: 글.append("Nobody speaks. No voice of any kind.")
-    글.append(f"Sound effects, synced to the action and quieter than speech: {'; '.join(컷표[c]['효과음'])}." if 컷표[c].get("효과음") else "Only a very soft natural ambience."); 글.append("No background music, no singing. No subtitles or captions on screen.")
-    return "\n".join(글)
+def 소리글(c):                       # 길면 영상 품질이 떨어지므로 짧게 쓴다. 목소리 설명은 모든 컷에 똑같은 글로 들어가야 목소리가 덜 달라진다
+    줄들, 목소리 = 컷표[c].get("대사", []), 대본.get("목소리", {}); 글 = ["Korean speech, exactly these words:"] if 줄들 else ["No speech."]
+    for 줄 in 줄들: 글.append(f"{'Off-screen narrator' if 줄['누가'] == '내레이션' else 줄['누가']} ({목소리.get(줄['누가'], '')}): \"{줄['글']}\"")
+    if 컷표[c].get("효과음"): 글.append(f"Sounds: {', '.join(컷표[c]['효과음'])}.")
+    return "\n".join(글 + ["No music, no subtitles."])
 
 def 받은영상(c): return next((q for q in (원본 / f"컷{c:02d}_확정.mp4", 원본 / f"컷{c:02d}_초안.mp4") if q.exists()), None)
 
