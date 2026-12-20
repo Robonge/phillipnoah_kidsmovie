@@ -9,6 +9,10 @@ if ($파이썬) { & python -c "import importlib.util as u, sys; sys.exit(any(u.f
 Show-Result "Python 3.10 이상" $파이썬 "winget install Python.Python.3.14"
 Show-Result "파이썬 꾸러미(numpy, opencv-python, pillow)" $꾸러미 "python -m pip install numpy opencv-python pillow"
 Show-Result "FFmpeg" ([bool](Get-Command ffmpeg -ErrorAction SilentlyContinue) -and [bool](Get-Command ffprobe -ErrorAction SilentlyContinue)) "winget install Gyan.FFmpeg"
+$받아쓰기 = $false; try { $받아쓰기 = [bool](& ffmpeg -hide_banner -filters 2>$null | Select-String ' whisper ') } catch {}
+Show-Result "FFmpeg의 받아쓰기 기능" $받아쓰기 "winget install Gyan.FFmpeg (8 이상의 full 판)"
+$모델 = Join-Path $HOME ".cache\whisper\ggml-large-v3-turbo-q5_0.bin"
+Show-Result "한국어 받아쓰기 모델(574MB)" (Test-Path $모델) "New-Item -ItemType Directory -Force (Split-Path '$모델'); curl.exe -L -o '$모델' https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
 Show-Result "curl" ([bool](Get-Command curl.exe -ErrorAction SilentlyContinue)) "Windows 10 이상에는 들어 있음"
 $글꼴 = (Test-Path "$env:WINDIR\Fonts\NotoSansKR-VF.ttf") -or (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\NotoSansKR-VF.ttf")
 if (-not $글꼴) { Write-Output "[확인] 글꼴 NotoSansKR-VF.ttf 없음 -> 자막을 맑은 고딕으로 쓴다. 그대로 써도 된다" }

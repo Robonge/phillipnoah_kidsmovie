@@ -3,7 +3,7 @@ import json, subprocess, sys
 import cv2, numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from 대본 import 대본읽기, 소리파일, 대사필터, 대사시작, 대사사이
+from 대본 import 대본읽기, 컷소리파일, 말시각
 
 W, H, FPS = 1920, 1080, 24
 SW, SH = 2720, 1536            # 장면 이미지 크기. 모든 위치는 이 좌표로 적는다
@@ -98,17 +98,15 @@ def 별빛(s, 별들, t, 켜짐=None, 세기=.75):                  # 별마다 
         pop = 0 if 켜짐 is None else max(0, 1 - abs(t - 켜짐(i) - .3) / .3) * .6
         s.빛(x, y, min(r, 52) * (1.0 + pop), k * (세기 * (.45 + .35 * sn(t, 1.3 + (i * 37 % 10) / 9, i * .37)) + pop), (150, 225, 255))
 
-def 말(이름, 시작=대사시작):                             # 대사 소리 크기(0~1)를 시각 함수로 돌려준다. 말할 때 몸이 같이 움직인다
-    p = 소리파일(이름)
-    x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), *대사필터(p), "-f", "f32le", "-ar", "24000", "-ac", "1", "-"], capture_output=True, check=True).stdout, np.float32)
-    n = 24000 // FPS; e = np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(1)); e = np.convolve(e / (e.max() + 1e-9), [.25, .5, .25], "same")
-    길이 = len(x) / 24000
-    if p.parent.name == "임시무음": e = np.abs(np.sin(np.arange(len(e)) * .55)) * .8                # 소리가 아직 없어도 말하는 동안 몸이 움직이게 한다
-    f = lambda t: float(np.interp(t - 시작, np.arange(len(e)) / FPS, e, 0, 0)); f.시작, f.끝 = 시작, 시작 + 길이; return f
-
-def 대사(컷):                                             # 그 컷의 대사를 순서대로 말() 함수 목록으로. 합본에서 들릴 시각과 같다
-    목록, s = [], 대사시작
-    for 줄 in 컷표[컷].get("대사", []): m = 말(줄["파일"], s); 목록.append(m); s = m.끝 + 대사사이
+def 대사(컷):
+    """그 컷의 대사마다 말소리 크기(0~1)를 돌려주는 함수 m(t) 목록. m.시작, m.끝이 합본에서 들릴 시각이다. 말할 때 몸이 같이 움직이게 쓴다."""
+    p = 컷소리파일(컷); 목록 = []
+    if p: x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "f32le", "-ar", "24000", "-ac", "1", "-"], capture_output=True, check=True).stdout, np.float32)
+    for 시작, 끝 in 말시각(컷, 컷표[컷].get("대사", [])):
+        if p: n = 24000 // FPS; a = x[int(시작 * 24000):int(끝 * 24000)]; a = a[:len(a) // n * n].reshape(-1, n)
+        if p and len(a): e = np.sqrt((a ** 2).mean(1)); e = np.convolve(e / (e.max() + 1e-9), [.25, .5, .25], "same")
+        else: e = np.abs(np.sin(np.arange(max(int((끝 - 시작) * FPS), 1)) * .55)) * .8                 # 소리가 아직 없어도 말하는 동안 몸이 움직이게 한다
+        f = lambda t, 시작=시작, e=e: float(np.interp(t - 시작, np.arange(len(e)) / FPS, e, 0, 0)); f.시작, f.끝 = 시작, 끝; 목록.append(f)
     return 목록
 
 def 저장(경로, 길이, 그리기):

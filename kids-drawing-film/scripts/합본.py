@@ -1,23 +1,21 @@
-# 컷 영상에 대사·자막·효과음·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 비교 [번호...] (아스트라와 클링을 위아래로) / 검수 (고른 컷만 이어 번호를 붙임) / 완성 (제목부터 엔딩까지)
+# 컷 영상에 클링이 만든 소리·자막·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 비교 [번호...] (아스트라와 클링을 위아래로) / 검수 (고른 컷만 이어 번호를 붙임) / 완성 (제목부터 엔딩까지)
 import re, subprocess, sys, wave
 import numpy as np
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-from 대본 import 대본읽기, 소리파일, 대사필터, 대사시작, 대사사이, 컷영상
+from 대본 import 대본읽기, 컷영상, 컷소리파일, 말시각
 
 작품 = Path(__file__).resolve().parent.parent; W, H, FPS, SR = 1920, 1080, 24, 48000
-대본 = 대본읽기(); 컷목록 = {c["번호"]: (c["길이"], c.get("대사", []), c.get("효과음", [])) for c in 대본["컷"]}
+대본 = 대본읽기(); 컷목록 = {c["번호"]: (c["길이"], c.get("대사", [])) for c in 대본["컷"]}
 제목길이, 원안길이, 입체길이 = 3.6, 1.9, 2.1
 흰페이드, 디졸브, 검정페이드, 로고페이드, 로고유지, 로고폭 = 1.0, .1, .5, 1.0, 1.8, 684      # 정해진 편집 규격(초, 픽셀). 모든 작품에 똑같이 쓴다
 n = lambda s: round(s * FPS)
 db = lambda x: 10 ** (x / 20)
 
 def 소리(p):
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), *대사필터(p), "-f", "f32le", "-ar", str(SR), "-ac", "2", "-"], capture_output=True, check=True); return np.frombuffer(r.stdout, np.float32).reshape(-1, 2).copy()
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "f32le", "-ar", str(SR), "-ac", "2", "-"], capture_output=True, check=True); return np.frombuffer(r.stdout, np.float32).reshape(-1, 2).copy()
 def 맞춤(x, 목표, 최대=-1.0):              # 평균 크기를 목표(dB)로 맞추되 순간 최대치를 넘지 않게 한다
     r = np.sqrt((x ** 2).mean()) + 1e-9; x = x * db(목표) / r; m = db(최대); return np.where(np.abs(x) > m * .7, np.sign(x) * (m * .7 + m * .3 * np.tanh((np.abs(x) - m * .7) / (m * .3))), x)
-def 가장자리(x, s=.06):
-    k = min(int(s * SR), len(x) // 2); x = x.copy(); x[:k] *= np.linspace(0, 1, k)[:, None]; x[-k:] *= np.linspace(1, 0, k)[:, None]; return x
 def 얹기(mix, x, s): i = int(s * SR); x = x[:len(mix) - i]; mix[i:i + len(x)] += x
 def 찾기(폴더, 이름):
     for p in sorted((작품 / "07_소리" / 폴더).glob(f"{이름}.*")): return p
@@ -29,22 +27,18 @@ def 있나(폴더, 이름):                       # 준비되지 않은 소리�
     if any((작품 / "07_소리" / 폴더).glob(f"{이름}.*")): return True
     없는소리.add(f"{폴더}/{이름}"); return False
 
-효과 = {}
-def 효과음(이름, 시작, 길이, 크기):          # 시작이 "정점-2.2"이면 가장 큰 소리가 나기 2.2초 전부터 쓴다
-    if 이름 not in 효과:
-        x = 소리(찾기("효과음", 이름)); e = np.convolve((x ** 2).mean(1)[::480], np.ones(50), "same"); 효과[이름] = x, float(np.argmax(e)) / 100
-    x, 정점 = 효과[이름]
-    if isinstance(시작, str): 시작 = max(정점 + float(시작[2:]), 0)
-    x = x[int(시작 * SR):int((시작 + 길이) * SR)]; return 가장자리(맞춤(x, 크기, -12), .12 if 길이 > 2 else .03)
-
-def 컷소리(mix, 시작표):                   # 대사와 효과음을 시간표에 놓고 자막 시간표를 돌려준다
+꼬리 = .3                                 # 컷이 바뀔 때 앞 컷의 소리를 이만큼 더 들려주며 줄인다. 배경 소리가 뚝 끊기지 않게 한다
+def 컷소리(mix, 시작표):                   # 클링이 만든 컷 소리를 시간표에 놓고 자막 시간표를 돌려준다
     자막표 = []
-    for c, (d, 대사, 효) in 컷목록.items():
-        for e in [e for e in 효 if 있나("효과음", e["이름"])]: a = e.get("시작", 0); 얹기(mix, 효과음(e["이름"], e.get("파일시작", 0), min(e.get("길이", d), d - a), e["크기"]), 시작표[c] + a)
-        s = 시작표[c] + 대사시작
-        for 줄 in 대사:
-            y = 맞춤(소리(소리파일(줄["파일"])), -19, -2); 얹기(mix, 가장자리(y, .01), s); L = len(y) / SR; 자막표.append((s, s + L + .25, 줄["글"])); s += L + 대사사이
-        if 대사 and s - 대사사이 > 시작표[c] + d: sys.exit(f"컷 {c}: 대사가 컷보다 {s - 대사사이 - 시작표[c] - d:.2f}초 김. 대본.json의 길이를 늘리고 그 컷을 다시 만든다")
+    for c, (d, 대사) in 컷목록.items():
+        T = 말시각(c, 대사); p = 컷소리파일(c)
+        if p:
+            x = 소리(p)[:int((d + 꼬리) * SR)]; 말 = np.concatenate([x[int(s * SR):int(e * SR)] for s, e in T]) if T else x; r = max([float(np.sqrt((y ** 2).mean())) for y in (말, x) if len(y)] + [1e-9])      # 말 시각을 못 찾은 컷이 갑자기 커지지 않게 전체 크기와 견준다
+            g = min(db(-19 if T else -30) / r, db(12)); x = np.tanh(x * g / db(-2)) * db(-2)           # 말이 있는 컷은 말소리를, 없는 컷은 전체를 기준으로 한 번에 맞춘다. 컷 안의 균형은 그대로다
+            k = min(int(.03 * SR), len(x)); x[:k] *= np.linspace(0, 1, k)[:, None]; k = max(len(x) - int(d * SR), int(.05 * SR)); k = min(k, len(x)); x[-k:] *= np.linspace(1, 0, k)[:, None]; 얹기(mix, x, 시작표[c])
+        else: 없는소리.add(f"컷 {c}")
+        for i, ((s, e), 줄) in enumerate(zip(T, 대사)): 자막표.append((시작표[c] + s, 시작표[c] + min(e + .25, d, T[i + 1][0] if i + 1 < len(T) else d), 줄["글"]))
+        if T and T[-1][1] > d + .05: sys.exit(f"컷 {c}: 말이 컷보다 {T[-1][1] - d:.2f}초 김. 대본.json의 길이를 늘리고 클링.py 맞추기와 컷만들기.py를 다시 돌린다")
     return 자막표
 
 try: 글꼴 = ImageFont.truetype("NotoSansKR-VF.ttf", 50); 글꼴.set_variation_by_axes([500])
@@ -74,7 +68,7 @@ def 마무리(tmp, enc, 출력, 폰판=True):
     enc.stdin.close(); 실패 = enc.wait(); tmp.unlink()
     if 실패: sys.exit("영상 저장 실패")
     if not 폰판: print(출력.name); return
-    폰 = 출력.with_name(출력.stem + "_휴대폰용.mp4"); subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(출력), "-vf", "scale=1280:-2", "-c:v", "libx264", "-crf", "26", "-preset", "fast", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(폰)], check=True); print(출력.name, "/", 폰.name); 없는소리 and print("[알림] 준비되지 않아 뺀 소리:", ", ".join(sorted(없는소리)))
+    폰 = 출력.with_name(출력.stem + "_휴대폰용.mp4"); subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(출력), "-vf", "scale=1280:-2", "-c:v", "libx264", "-crf", "26", "-preset", "fast", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(폰)], check=True); print(출력.name, "/", 폰.name); 없는소리 and print("[알림] 소리 없이 만든 곳:", ", ".join(sorted(없는소리)))
 
 def 자막얹기(v, T, 자막표, 그림, y0=int(H * .9) - 60):
     for s, e, t in 자막표:
@@ -83,9 +77,9 @@ def 자막얹기(v, T, 자막표, 그림, y0=int(H * .9) - 60):
 
 def 검수():
     t, 시작표 = 0, {}
-    for c, (d, _, _) in 컷목록.items(): 시작표[c] = t; t += n(d) / FPS
+    for c, (d, _) in 컷목록.items(): 시작표[c] = t; t += n(d) / FPS
     출력 = 작품 / "09_합본/컷_검수용.mp4"; mix = np.zeros((int(t * SR), 2), np.float32); 자막표 = 컷소리(mix, 시작표); 그림 = {g: 자막(g) for _, _, g in 자막표}; tmp, enc = 인코더(mix, 출력); 큰 = ImageFont.truetype("malgunbd.ttf", 44)
-    for c, (d, _, _) in 컷목록.items():
+    for c, (d, _) in 컷목록.items():
         im = Image.new("RGB", (120, 64), "white"); ImageDraw.Draw(im).text((60, 32), f"컷 {c}", font=큰, fill="black", anchor="mm"); 표 = np.asarray(im)
         for i, v in enumerate(영상(c, d)): v = 자막얹기(v.copy(), 시작표[c] + i / FPS, 자막표, 그림); v[20:84, 20:140] = 표; enc.stdin.write(v.tobytes())
     마무리(tmp, enc, 출력); print("길이", round(t, 2)); [print(f"{s:6.2f} {e:6.2f} {g}") for s, e, g in 자막표]
@@ -125,7 +119,7 @@ def 완성():
     초안뿐 = [c["번호"] for c in 대본["컷"] if c.get("영상") == "클링" and not (작품 / f"08_컷_영상/클링/원본/컷{c['번호']:02d}_확정.mp4").exists()]
     if 초안뿐: sys.exit(f"클링 컷 가운데 1080p로 확정하지 않은 것이 있음: {초안뿐}")
     변환 = 대본["변환장면"]; 본편번호 = n(제목길이) + len(변환) * (n(원안길이) + n(입체길이)); 번호, 시작표 = 본편번호, {}
-    for c, (d, _, _) in 컷목록.items(): 시작표[c] = 번호 / FPS; 번호 += n(d)
+    for c, (d, _) in 컷목록.items(): 시작표[c] = 번호 / FPS; 번호 += n(d)
     끝번호 = 번호; 본편시작, 본편끝 = 본편번호 / FPS, 끝번호 / FPS; 전체 = 본편끝 + 로고페이드 + 로고유지
     기준 = {"처음": 0, "본편": 본편시작, "본편끝": 본편끝, "끝": 전체, **{f"컷{c}": s for c, s in 시작표.items()}}
     mix = np.zeros((int(전체 * SR), 2), np.float32); 자막표 = 컷소리(mix, 시작표); 배경음악(mix, lambda p: 기준[p[0]] + p[1])
@@ -138,7 +132,7 @@ def 완성():
         for i in range(n(원안길이)): 쓰기(섞기(흰, o, i / hf) if j == 0 and i < hf else o.astype(np.uint8))
         for i, v in enumerate(영상(v0["컷"], 입체길이)): 쓰기(섞기(o, v.astype(np.float32), (i + 1) / (z + 1)) if i < z else v)
     번호 = 본편번호
-    for c, (d, _, _) in 컷목록.items():
+    for c, (d, _) in 컷목록.items():
         for v in 영상(c, d):
             v = 자막얹기(v.copy(), 번호 / FPS, 자막표, 그림); r = 끝번호 - 번호
             if r <= n(검정페이드): v = (v * ((r - 1) / n(검정페이드))).astype(np.uint8)

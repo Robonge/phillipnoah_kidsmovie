@@ -30,7 +30,7 @@ def 컷검사(번호, 방식=None):
 def 완성검사(p):
     i = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(p)], capture_output=True, check=True).stdout); v = [s for s in i["streams"] if s["codec_type"] == "video"][0]; L = float(i["format"]["duration"])
     t = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(p), "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr; 크기, 최대 = float(re.findall(r"I:\s+(-?[\d.]+|-?inf) LUFS", t)[-1]), float(re.findall(r"Peak:\s+(-?[\d.]+|-?inf) dBFS", t)[-1])
-    for 이름, 값, 맞음 in [("길이(1분 30초~2분)", f"{L:.1f}초", 90 <= L <= 120), ("화면", f"{v['width']}x{v['height']}", (v["width"], v["height"]) == (1920, 1080)), ("초당 장수", v["r_frame_rate"], v["r_frame_rate"] == "24/1"), ("소리 크기(-16±1.5)", f"{크기} LUFS" if 크기 > -69 else "소리 없음(녹음 전이면 정상)", abs(크기 + 16) <= 1.5 or 크기 <= -69), ("순간 최대(-1 아래)", f"{최대} dBFS", 최대 <= -1)]: print("통과" if 맞음 else "확인", 이름, 값)
+    for 이름, 값, 맞음 in [("길이(1분 30초~2분)", f"{L:.1f}초", 90 <= L <= 120), ("화면", f"{v['width']}x{v['height']}", (v["width"], v["height"]) == (1920, 1080)), ("초당 장수", v["r_frame_rate"], v["r_frame_rate"] == "24/1"), ("소리 크기(-16±1.5)", f"{크기} LUFS" if 크기 > -69 else "소리 없음", abs(크기 + 16) <= 1.5), ("순간 최대(-1 아래)", f"{최대} dBFS", 최대 <= -1)]: print("통과" if 맞음 else "확인", 이름, 값)
     f = 프레임(p); 칸 = []
     for k in range(0, len(f), 72): a = f[k].copy(); cv2.putText(a, f"{k / 24:.0f}s", (8, 26), 0, .8, (0, 0, 255), 2); 칸.append(a)
     저장(작품 / "09_합본/완성_모아보기.jpg", 모음(칸, 6)); print("09_합본/완성_모아보기.jpg 를 눈으로 확인한다(3초 간격)")
