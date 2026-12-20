@@ -22,8 +22,8 @@ $로그인 = if (Test-Path $로그인파일) { (Get-Content $로그인파일 -Ra
 if ($로그인) { Show-Result "Codex를 ChatGPT 구독으로 로그인(지금 '$로그인')" ($로그인 -like "chatgpt*") "Codex에서 로그아웃한 뒤 'ChatGPT로 로그인'을 고른다. API 키로 쓰면 구독이 아니라 API 요금이 따로 나간다" }
 else { Write-Output "[확인] Codex 로그인 상태를 알 수 없음 -> Codex 설정에서 ChatGPT 계정으로 로그인돼 있는지 눈으로 확인한다" }
 if (-not ($env:GEMINI_API_KEY -or [Environment]::GetEnvironmentVariable("GEMINI_API_KEY", "User"))) { Write-Output "[확인] 제미나이 API 키가 보이지 않음 -> $(Join-Path $PSScriptRoot '제미나이_키_넣기.cmd')를 두 번 눌러 넣는다. 없으면 시안을 OpenAI로만 만든다" }
-$담당 = @("film_motion", "film_reviewer") | Where-Object { -not (Test-Path (Join-Path $코덱스홈 "agents/$_.toml")) }
-Show-Result "담당 모델 설정(film_motion, film_reviewer)" (-not $담당) "이 스킬의 assets/담당모델/*.toml을 $코덱스홈\agents\ 에 복사"
+$담당 = @("film_motion") | Where-Object { -not (Test-Path (Join-Path $코덱스홈 "agents/$_.toml")) }
+Show-Result "담당 모델 설정(film_motion)" (-not $담당) "이 스킬의 assets/담당모델/*.toml을 $코덱스홈\agents\ 에 복사"
 $여유 = [math]::Round((Get-PSDrive C).Free / 1GB)
 Show-Result "C 드라이브 여유 10GB 이상(지금 ${여유}GB)" ($여유 -ge 10) "파일을 정리한다"
 if ($빠짐) { Write-Output "빠진 것 ${빠짐}개"; exit 1 } else { Write-Output "모두 준비됨" }

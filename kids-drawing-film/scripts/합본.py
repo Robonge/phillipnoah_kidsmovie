@@ -1,4 +1,4 @@
-# 컷 영상에 클링이 만든 소리·자막·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 비교 [번호...] (아스트라와 클링을 위아래로) / 검수 (고른 컷만 이어 번호를 붙임) / 완성 (제목부터 엔딩까지)
+# 컷 영상에 클링이 만든 소리·자막·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 비교 [번호...] (아스트라와 클링을 위아래로) / 완성 (제목부터 엔딩까지)
 import re, subprocess, sys, wave
 import numpy as np
 from pathlib import Path
@@ -75,15 +75,6 @@ def 자막얹기(v, T, 자막표, 그림, y0=int(H * .9) - 60):
         if s <= T < e: rgb, al = 그림[t]; v[y0:y0 + len(al)] = (v[y0:y0 + len(al)] * (1 - al) + rgb * al + .5).astype(np.uint8)
     return v
 
-def 검수():
-    t, 시작표 = 0, {}
-    for c, (d, _) in 컷목록.items(): 시작표[c] = t; t += n(d) / FPS
-    출력 = 작품 / "09_합본/컷_검수용.mp4"; mix = np.zeros((int(t * SR), 2), np.float32); 자막표 = 컷소리(mix, 시작표); 그림 = {g: 자막(g) for _, _, g in 자막표}; tmp, enc = 인코더(mix, 출력); 큰 = ImageFont.truetype("malgunbd.ttf", 44)
-    for c, (d, _) in 컷목록.items():
-        im = Image.new("RGB", (120, 64), "white"); ImageDraw.Draw(im).text((60, 32), f"컷 {c}", font=큰, fill="black", anchor="mm"); 표 = np.asarray(im)
-        for i, v in enumerate(영상(c, d)): v = 자막얹기(v.copy(), 시작표[c] + i / FPS, 자막표, 그림); v[20:84, 20:140] = 표; enc.stdin.write(v.tobytes())
-    마무리(tmp, enc, 출력); print("길이", round(t, 2)); [print(f"{s:6.2f} {e:6.2f} {g}") for s, e, g in 자막표]
-
 def 비교(번호):                              # 같은 컷을 위(A 아스트라)와 아래(B 클링)에 놓고 같은 소리와 자막을 얹는다. 휴대폰에서 바로 볼 수 있게 세로로 쌓는다
     w, h, 띠 = 1080, 608, 60; 글 = ImageFont.truetype("malgunbd.ttf", 34); 컷들 = [c for c in 컷목록 if not 번호 or c in 번호]
     없는A = [c for c in 컷들 if not 컷영상(c, "아스트라").exists()]
@@ -142,4 +133,4 @@ def 완성():
     for i in range(n(로고페이드 + 로고유지)): 쓰기((로고 * min((i + 1) / n(로고페이드), 1)).astype(np.uint8))
     마무리(tmp, enc, 출력); print("본편", round(본편시작, 2), "~", round(본편끝, 2), "전체", round(전체, 2))
 
-if __name__ == "__main__": {"비교": lambda: 비교([int(c) for c in sys.argv[2:]]), "검수": 검수, "완성": 완성}[sys.argv[1]]()
+if __name__ == "__main__": {"비교": lambda: 비교([int(c) for c in sys.argv[2:]]), "완성": 완성}[sys.argv[1]]()
