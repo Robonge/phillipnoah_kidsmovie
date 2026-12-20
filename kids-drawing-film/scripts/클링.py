@@ -1,14 +1,17 @@
 # 클링으로 만든 컷을 주고받고 컷 길이에 맞추는 스크립트(작업 폴더에서 실행). 클링을 부르는 일은 Codex가 커넥터로 한다
 # python 도구/클링.py 첫그림 [컷...]                  아스트라 컷의 첫 화면과 끝 화면을 08_컷_영상/클링/그림/에 뽑는다
 # python 도구/클링.py 소리글 [컷...]                  클링 프롬프트에 그대로 붙일 대사·내레이션·효과음 글을 대본에서 만든다
+# python 도구/클링.py 프롬프트 [컷...]                할일.json의 영어에 소리글을 붙여 보낼 글을 만들고, 사람이 볼 우리말 확인판 프롬프트_확인_N.jpg를 그린다
+# python 도구/클링.py 승인 컷...                     사용자가 좋다고 한 컷을 적는다. 승인한 글과 다르면 그림을 올리지 않는다
 # python 도구/클링.py 올리기 그림.png 주소 표          file_upload가 준 uploadUrl과 ticket으로 그림을 올리고 답을 보여준다
 # python 도구/클링.py 받기 초안|확정 4=주소 5=주소     영상을 받아 원본/에 두고 컷 길이에 맞춘다
 # python 도구/클링.py 맞추기 [컷...]                  대본의 길이나 할일.json의 파일시작을 바꾼 뒤 받은 영상에서 다시 자른다
 # python 도구/클링.py 듣기 [컷...]                    받은 영상을 받아써서 대본과 맞는지 보고, 말이 나오는 시각을 07_소리/말시각.json에 적는다
-import difflib, json, math, os, subprocess, sys
+import difflib, json, math, os, re, subprocess, sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
 from 대본 import 대본읽기, 작품, 컷영상, 다듬기, 파일시작
 
 폴더 = 작품 / "08_컷_영상/클링"; 원본 = 폴더 / "원본"
@@ -28,13 +31,63 @@ def 첫그림(번호):
     return 나쁨
 
 def 올리기(그림, 주소, 표):           # 파일 이름은 보내지 않는다
+    번 = re.search(r"컷(\d+)_", Path(그림).name); x = 할일읽기().get(str(int(번[1])), {}) if 번 else {}
+    if not x.get("프롬프트") or x.get("승인") != 보낼것(int(번[1]), x): print(f"[막힘] {Path(그림).name}: 사용자가 아직 확인하지 않은 프롬프트다. 프롬프트 → 사용자 확인 → 승인 순서로 한다"); return 1
     r = 실행("curl", "-sS", "--fail-with-body", "-m", 120, "--form-string", f"ticket={표}", "-F", f"file=@{그림};filename=frame.png;type=image/png", 주소); print(r.stdout or r.stderr); return r.returncode
 
 def 소리글(c):                       # 길면 영상 품질이 떨어지므로 짧게 쓴다. 목소리 설명은 모든 컷에 똑같은 글로 들어가야 목소리가 덜 달라진다
-    줄들, 목소리 = 컷표[c].get("대사", []), 대본.get("목소리", {}); 글 = ["Korean speech, exactly these words:"] if 줄들 else ["No speech."]
-    for 줄 in 줄들: 글.append(f"{'Off-screen narrator' if 줄['누가'] == '내레이션' else 줄['누가']} ({목소리.get(줄['누가'], '')}): \"{줄['글']}\"")
-    if 컷표[c].get("효과음"): 글.append(f"Sounds: {', '.join(컷표[c]['효과음'])}.")
+    줄들, 목소리 = 컷표[c].get("대사", []), 대본.get("목소리", {}); 글 = ["All speech in Korean, exactly these words:"] if 줄들 else ["No speech."]
+    for 줄 in 줄들: 글.append(f"{'Off-screen narrator' if 줄['누가'] == '내레이션' else 줄['누가']} ({목소리.get(줄['누가'], {}).get('영어', '')}): \"{줄['글']}\"")
+    if 컷표[c].get("효과음"): 글.append(f"Sounds: {', '.join(v['영어'] for v in 컷표[c]['효과음'])}.")
     return "\n".join(글 + ["No music, no subtitles."])
+
+할일파일 = 폴더 / "할일.json"
+def 할일읽기(): return json.loads(할일파일.read_text(encoding="utf-8")) if 할일파일.exists() else {}
+def 할일쓰기(d): 할일파일.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+def 보낼글(c, x): return f"One continuous shot. {x['영어'].strip()}\n{소리글(c)}"
+def 보낼것(c, x): return [x["초"], bool(x.get("끝그림")), x["우리말"], 보낼글(c, x)]          # 승인 뒤에 글, 대사, 길이, 끝그림이 바뀌면 다시 확인받게 한다
+def 우리말글(c):                     # 사람이 볼 소리 설명
+    줄들, 목소리 = 컷표[c].get("대사", []), 대본.get("목소리", {}); 글 = [f"{줄['누가']} ({목소리.get(줄['누가'], {}).get('우리말', '')}): \"{줄['글']}\"" for 줄 in 줄들] or ["대사 없음"]
+    return "\n".join(글 + ([f"효과음: {', '.join(v['우리말'] for v in 컷표[c]['효과음'])}"] if 컷표[c].get("효과음") else ["효과음 없음"]))
+
+def 프롬프트(번호):                   # 보낼 영어 글을 만들어 적고, 같은 뜻의 우리말을 첫 화면 그림과 함께 그린다
+    d, 카드들, 나쁨 = 할일읽기(), [], 0; 폭, 굵은, 본, 작은 = 1080, *[ImageFont.truetype(f, s) for f, s in (("malgunbd.ttf", 34), ("malgun.ttf", 30), ("malgun.ttf", 23))]
+    def 나눔(글, f, w):
+        줄들 = []
+        for 문단 in 글.split("\n"):
+            줄 = ""
+            for 말 in 문단.split(" "):
+                if 줄 and f.getlength(줄 + " " + 말) > w: 줄들.append(줄); 줄 = 말
+                else: 줄 = f"{줄} {말}".strip()
+            줄들.append(줄)
+        return 줄들
+    for c in 번호:
+        x = d.get(str(c), {}); 그림들 = [폴더 / f"그림/컷{c:02d}_{k}.png" for k in (["첫", "끝"] if x.get("끝그림") else ["첫"])]
+        빠짐 = [k for k in ("우리말", "영어", "초") if not x.get(k)] + [q.name for q in 그림들 if not q.exists()]
+        if 빠짐: print(f"[고칠 것] 컷 {c}: {', '.join(빠짐)} 없음"); 나쁨 = 1; continue
+        if len(x["영어"].split()) > 30: print(f"[고칠 것] 컷 {c}: 영어가 {len(x['영어'].split())}단어(30단어 안으로 줄인다)"); 나쁨 = 1
+        x["프롬프트"] = 보낼글(c, x)
+        설명, 글 = 나눔(x["우리말"], 본, 폭 - 500), 나눔(우리말글(c), 작은, 폭 - 80); 위 = max(236 * len(그림들) + 10 * (len(그림들) - 1), 52 + 42 * len(설명)); 높이 = 위 + 33 * len(글) + 74
+        im = Image.new("RGB", (폭, 높이), "white"); t = ImageDraw.Draw(im); t.text((460, 18), f"컷 {c}", font=굵은, fill="#1d5fb0"); t.text((460 + 굵은.getlength(f"컷 {c}  "), 24), f"{x['초']}초로 만들어 {컷표[c]['길이']:g}초 사용", font=작은, fill="#77746c")
+        for i, q in enumerate(그림들):
+            im.paste(Image.open(q).convert("RGB").resize((420, 236), Image.LANCZOS), (20, 20 + 246 * i))
+            if len(그림들) > 1: t.rectangle((20, 20 + 246 * i, 138, 52 + 246 * i), fill="white"); t.text((28, 20 + 246 * i), ("첫 화면", "끝 화면")[i], font=작은, fill="#1d5fb0")
+        for i, 줄 in enumerate(설명): t.text((460, 70 + 42 * i), 줄, font=본, fill="black")
+        t.rounded_rectangle((20, 위 + 32, 폭 - 20, 높이 - 10), 10, fill="#f3f2ee")
+        for i, 줄 in enumerate(글): t.text((40, 위 + 42 + 33 * i), 줄, font=작은, fill="#333333")
+        카드들.append((c, im))
+    할일쓰기(d); [p.unlink() for p in 폴더.glob("프롬프트_확인_*.jpg")]
+    for n, i in enumerate(range(0, len(카드들), 5), 1):
+        묶음 = 카드들[i:i + 5]; 판 = Image.new("RGB", (폭, sum(im.height + 8 for _, im in 묶음)), "#c9c6bd"); y = 0
+        for _, im in 묶음: 판.paste(im, (0, y)); y += im.height + 8
+        판.save(폴더 / f"프롬프트_확인_{n}.jpg", quality=88); print(f"08_컷_영상/클링/프롬프트_확인_{n}.jpg (컷 {', '.join(str(c) for c, _ in 묶음)})")
+    return 나쁨
+
+def 승인(번호):
+    d = 할일읽기(); 없음 = [c for c in 번호 if not d.get(str(c), {}).get("프롬프트")]
+    if 없음 or not 번호: print(f"[막힘] 프롬프트를 아직 만들지 않은 컷: {없음}" if 없음 else "승인할 컷 번호를 적는다"); return 1
+    for c in 번호: d[str(c)]["승인"] = 보낼것(c, d[str(c)])
+    할일쓰기(d); print("승인한 컷:", ", ".join(map(str, 번호)), "· 남은 컷:", ", ".join(str(c) for c in sorted(컷표) if not (x := d.get(str(c), {})).get("프롬프트") or x.get("승인") != 보낼것(c, x)) or "없음"); return 0
 
 def 받은영상(c): return next((q for q in (원본 / f"컷{c:02d}_확정.mp4", 원본 / f"컷{c:02d}_초안.mp4") if q.exists()), None)
 
@@ -122,6 +175,8 @@ def 알리기(결과): [print(f"[고칠 것] 컷 {c}: {말}") for c, 말 in 결�
 if __name__ == "__main__":
     명령, *a = sys.argv[1:] or [""]
     if 명령 == "첫그림": sys.exit(첫그림([int(c) for c in a] or sorted(컷표)))
+    if 명령 == "프롬프트": sys.exit(프롬프트([int(c) for c in a] or sorted(컷표)))
+    if 명령 == "승인": sys.exit(승인([int(c) for c in a]))
     if 명령 == "올리기": sys.exit(올리기(*a))
     if 명령 == "받기" and a and a[0] in ("초안", "확정"): sys.exit(알리기(받기(a[0], a[1:])))
     if 명령 == "맞추기": sys.exit(알리기([맞추기(c) for c in [int(c) for c in a] or [c for c in sorted(컷표) if list(원본.glob(f"컷{c:02d}_*.mp4"))]]))
