@@ -121,7 +121,8 @@ def 완성():
     for j, v0 in enumerate(변환):
         o = 이미지(작품 / f"04_제목_화면/원안화면/{v0['그림']}_원안.png"); z = max(n(디졸브), 1)
         for i in range(n(원안길이)): 쓰기(섞기(흰, o, i / hf) if j == 0 and i < hf else o.astype(np.uint8))
-        for i, v in enumerate(영상(v0["컷"], 입체길이)): 쓰기(섞기(o, v.astype(np.float32), (i + 1) / (z + 1)) if i < z else v)
+        v = 이미지(작품 / f"03_장면_이미지/{v0['그림']}.png")                              # 움직이지 않는 3D 장면 그림만 보여준다
+        for i in range(n(입체길이)): 쓰기(섞기(o, v, (i + 1) / (z + 1)) if i < z else v.astype(np.uint8))
     번호 = 본편번호
     for c, (d, _) in 컷목록.items():
         for v in 영상(c, d):

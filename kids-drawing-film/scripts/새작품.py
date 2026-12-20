@@ -63,6 +63,7 @@ for d in ["00_입력/그림", "01_스타일시안", "02_주인공_기준", "03_�
           "07_소리/배경음악", "08_컷_영상/클링", "09_합본", "10_최종본", "도구"]: (작업 / d).mkdir(parents=True, exist_ok=True)
 for n in ["스토리라인", "대본", "배치도", "오리기", "움직임", "클링", "합본", "검사"]:
     if not (작업 / f"도구/{n}.py").exists(): shutil.copy2(스킬 / f"scripts/{n}.py", 작업 / "도구")
+if p.exists(): shutil.copy2(p, 작업 / "00_입력/정보.txt")
 if not (작업 / "04_제목_화면/엔딩로고.png").exists(): shutil.copy2(스킬 / "assets/엔딩로고.png", 작업 / "04_제목_화면")
 if 원문 and not (이어하기 and (작업 / "00_입력/스토리.txt").exists()): (작업 / "00_입력/스토리.txt").write_text(원문 + "\n", encoding="utf-8")                 # 뒤 단계는 모두 이 사본을 읽는다. 이어할 때는 고친 글을 덮지 않는다
 

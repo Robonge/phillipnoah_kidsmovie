@@ -102,7 +102,6 @@ def 맞추기(c):                       # 확정본이 있으면 확정본, 없�
     if r.returncode: return c, r.stderr.strip()
     r = 실행("ffmpeg", "-v", "error", "-y", "-ss", 시작, "-i", p, "-vn", "-ar", 48000, "-ac", 2, "-t", L + .3, 폴더 / f"컷{c:02d}.wav")
     if r.returncode: return c, "영상에 소리가 없음. 소리를 켜고 다시 만든다"
-    if 시작 and c in [v["컷"] for v in 대본["변환장면"]]: print(f"[알림] 컷 {c}은 원안 바로 뒤에 나오므로 파일시작이 0이어야 자리가 맞음")
     print(f"컷 {c}: {p.stem.split('_')[1]}에서 {시작:g}초부터 {L}초"); return c, ""
 
 def 받기(종류, 짝들):

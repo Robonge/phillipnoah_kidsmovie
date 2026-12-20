@@ -1,7 +1,8 @@
 # 아이 원본 그림과 AI가 만든 그림을 나란히 놓아 사람에게 보여줄 비교판을 만드는 스크립트(작업 폴더에서 실행)
 # python <스킬>/scripts/비교판.py 시안 01      01_스타일시안/시안1_솜_OpenAI.png, 시안1_솜_제미나이.png … 를 읽는다. 01은 시안에 쓴 대표 그림 번호 → 01_스타일시안/시안_비교.jpg
+# python <스킬>/scripts/비교판.py 인물            02_주인공_기준/등장인물.json을 읽어 얼굴을 고정한 시트를 처음 나온 아이 그림 옆에 놓는다 → 02_주인공_기준/등장인물_비교.jpg
 # python <스킬>/scripts/비교판.py 장면 [번호…]  03_장면_이미지/01.png … 를 원본 옆에 놓는다. 번호를 적으면 그 장면만 → 03_장면_이미지/장면_비교.jpg
-import re, sys
+import json, re, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -37,7 +38,25 @@ def 시안(번호):
         줄들.append(줄)
     판만들기(줄들, Path("01_스타일시안/시안_비교.jpg")); return 빠짐
 
+인물표 = Path("02_주인공_기준/등장인물.json")
+def 인물():
+    if not 인물표.exists(): sys.exit(f"[막힘] {인물표.as_posix()}이 없음")
+    표 = json.loads(인물표.read_text(encoding="utf-8")); 정보 = next((q for q in Path("00_입력").glob("정보.txt")), None); 빠짐, 묶음 = 0, {}
+    if 정보:
+        for 줄 in 정보.read_text(encoding="utf-8-sig").splitlines():
+            if 줄.startswith("다른 등장인물:"):
+                for 이 in [x.strip() for x in re.split("[,/]", 줄.split(":", 1)[1]) if x.strip() not in ("", "없음")]:
+                    if not any(x["이름"] in 이 or 이 in x["이름"] for x in 표): print(f"[고칠 것] 정보.txt의 '{이}'가 등장인물.json에 없음. 얼굴도 없고 말도 하지 않으면 그대로 둔다"); 빠짐 = 1
+    for x in 표: 묶음.setdefault(x["기준"], []).append(x)
+    줄들 = []
+    for 기준, 사람들 in 묶음.items():
+        새 = Path("02_주인공_기준") / 기준; 줄 = [(f"{x['이름']}  아이 그림 {int(x['그림'])}번", Path(f"00_입력/그림/{x['그림']}.png"), 원본칸()) for x in 사람들]
+        if not 새.exists(): print(f"[고칠 것] {', '.join(x['이름'] for x in 사람들)}의 기준 그림이 없음: {기준}"); 빠짐 = 1
+        줄들.append(줄 + [(f"{', '.join(x['이름'] for x in 사람들)}  고정할 얼굴", 새 if 새.exists() else None, W)])
+    판만들기(줄들, Path("02_주인공_기준/등장인물_비교.jpg")); return 빠짐
+
 def 장면(고른):
+    if not 인물표.exists(): print("[고칠 것] 등장인물.json이 없음. 얼굴을 고정하지 않고 장면을 만들었는지 확인한다(③)")
     번호들 = 고른 or sorted(p.stem for p in Path("00_입력/그림").glob("*.png")); 줄들, 빠짐 = [], 0
     for n in 번호들:
         원, 새 = Path(f"00_입력/그림/{n}.png"), Path(f"03_장면_이미지/{n}.png")
@@ -49,5 +68,6 @@ def 장면(고른):
 if __name__ == "__main__":
     a = [x.zfill(2) if x.isdigit() else x for x in sys.argv[1:]]
     if a[:1] == ["시안"] and len(a) == 2: sys.exit(시안(a[1]))
+    if a == ["인물"]: sys.exit(인물())
     if a[:1] == ["장면"]: sys.exit(장면(a[1:]))
     sys.exit("쓰는 법은 이 파일 첫머리를 본다")
