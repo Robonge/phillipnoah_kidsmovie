@@ -1,9 +1,9 @@
-# 컷 영상에 대사·자막·효과음·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 검수 (컷만 이어 번호를 붙임) / python 도구/합본.py 완성 (제목부터 엔딩까지)
+# 컷 영상에 대사·자막·효과음·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 비교 [번호...] (아스트라와 클링을 위아래로) / 검수 (고른 컷만 이어 번호를 붙임) / 완성 (제목부터 엔딩까지)
 import re, subprocess, sys, wave
 import numpy as np
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-from 대본 import 대본읽기, 소리파일, 대사필터, 대사시작, 대사사이
+from 대본 import 대본읽기, 소리파일, 대사필터, 대사시작, 대사사이, 컷영상
 
 작품 = Path(__file__).resolve().parent.parent; W, H, FPS, SR = 1920, 1080, 24, 48000
 대본 = 대본읽기(); 컷목록 = {c["번호"]: (c["길이"], c.get("대사", []), c.get("효과음", [])) for c in 대본["컷"]}
@@ -53,31 +53,32 @@ def 자막(t):
     if 글꼴.getlength(t) > W * .9: print("  [알림] 자막이 화면보다 김:", t)
     im = Image.new("RGBA", (W, 120), (0, 0, 0, 0)); ImageDraw.Draw(im).text((W / 2, 60), t, font=글꼴, fill="white", anchor="mm", stroke_width=4, stroke_fill="black"); a = np.asarray(im).astype(np.float32); return a[..., :3], a[..., 3:] / 255
 
-def 영상(c, 길이):
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(작품 / "08_컷_영상" / f"컷{c:02d}.mp4"), "-vf", "scale=in_color_matrix=bt709", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE); f = None; 본 = 0
+def 영상(c, 길이, 방식=None, 크기=(W, H)):
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(컷영상(c, 방식)), "-vf", f"scale={크기[0]}:{크기[1]}:in_color_matrix=bt709", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE); f = None; 본 = 0
     for _ in range(n(길이)):
-        b = p.stdout.read(W * H * 3)
-        if len(b) == W * H * 3: f = np.frombuffer(b, np.uint8).reshape(H, W, 3); 본 += 1
+        b = p.stdout.read(크기[0] * 크기[1] * 3)
+        if len(b) == 크기[0] * 크기[1] * 3: f = np.frombuffer(b, np.uint8).reshape(크기[1], 크기[0], 3); 본 += 1
         if f is None: sys.exit(f"컷 {c} 영상을 읽지 못함")
         yield f
     if 본 < n(길이): print(f"  [알림] 컷 {c} 영상이 {(n(길이) - 본) / FPS:.2f}초 짧아 마지막 화면을 멈춰 씀. 컷을 다시 만든다")
     p.stdout.close(); p.kill()
 
-def 인코더(mix, 출력):
+def 인코더(mix, 출력, 크기=(W, H)):
     tmp = 출력.with_suffix(".wav")
     with wave.open(str(tmp), "wb") as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
-    return tmp, subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", str(tmp),
+    return tmp, subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{크기[0]}x{크기[1]}", "-r", str(FPS), "-i", "-", "-i", str(tmp),
         "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:v", "libx264", "-crf", "18", "-preset", "fast",
         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(출력)], stdin=subprocess.PIPE)
 
-def 마무리(tmp, enc, 출력):
+def 마무리(tmp, enc, 출력, 폰판=True):
     enc.stdin.close(); 실패 = enc.wait(); tmp.unlink()
     if 실패: sys.exit("영상 저장 실패")
+    if not 폰판: print(출력.name); return
     폰 = 출력.with_name(출력.stem + "_휴대폰용.mp4"); subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(출력), "-vf", "scale=1280:-2", "-c:v", "libx264", "-crf", "26", "-preset", "fast", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(폰)], check=True); print(출력.name, "/", 폰.name); 없는소리 and print("[알림] 준비되지 않아 뺀 소리:", ", ".join(sorted(없는소리)))
 
 def 자막얹기(v, T, 자막표, 그림, y0=int(H * .9) - 60):
     for s, e, t in 자막표:
-        if s <= T < e: rgb, al = 그림[t]; v[y0:y0 + 120] = (v[y0:y0 + 120] * (1 - al) + rgb * al + .5).astype(np.uint8)
+        if s <= T < e: rgb, al = 그림[t]; v[y0:y0 + len(al)] = (v[y0:y0 + len(al)] * (1 - al) + rgb * al + .5).astype(np.uint8)
     return v
 
 def 검수():
@@ -88,6 +89,24 @@ def 검수():
         im = Image.new("RGB", (120, 64), "white"); ImageDraw.Draw(im).text((60, 32), f"컷 {c}", font=큰, fill="black", anchor="mm"); 표 = np.asarray(im)
         for i, v in enumerate(영상(c, d)): v = 자막얹기(v.copy(), 시작표[c] + i / FPS, 자막표, 그림); v[20:84, 20:140] = 표; enc.stdin.write(v.tobytes())
     마무리(tmp, enc, 출력); print("길이", round(t, 2)); [print(f"{s:6.2f} {e:6.2f} {g}") for s, e, g in 자막표]
+
+def 비교(번호):                              # 같은 컷을 위(A 아스트라)와 아래(B 클링)에 놓고 같은 소리와 자막을 얹는다. 휴대폰에서 바로 볼 수 있게 세로로 쌓는다
+    w, h, 띠 = 1080, 608, 60; 글 = ImageFont.truetype("malgunbd.ttf", 34); 컷들 = [c for c in 컷목록 if not 번호 or c in 번호]
+    없는A = [c for c in 컷들 if not 컷영상(c, "아스트라").exists()]
+    if 없는A: sys.exit(f"아스트라 컷이 없음: {없는A}")
+    for c in [c for c in 컷목록 if c not in 컷들]: del 컷목록[c]
+    t, 시작표 = 0, {}
+    for c in 컷들: 시작표[c] = t; t += n(컷목록[c][0]) / FPS
+    출력 = 작품 / f"09_합본/컷_비교{'_' + '_'.join(map(str, 컷들)) if 번호 else ''}.mp4"; mix = np.zeros((int(t * SR), 2), np.float32); 자막표 = 컷소리(mix, 시작표); tmp, enc = 인코더(mix, 출력, (w, (h + 띠) * 2))
+    def 작은자막(g): rgb, al = 자막(g); a = np.asarray(Image.fromarray(np.concatenate([rgb, al * 255], 2).astype(np.uint8)).resize((w, 68), Image.LANCZOS)).astype(np.float32); return a[..., :3], a[..., 3:] / 255
+    그림 = {g: 작은자막(g) for _, _, g in 자막표}; 얹 = lambda v, T: 자막얹기(v.copy(), T, 자막표, 그림, int(h * .9) - 34)
+    def 이름띠(s): im = Image.new("RGB", (w, 띠), "white"); ImageDraw.Draw(im).text((16, 띠 / 2), s, font=글, fill="black", anchor="lm"); return np.asarray(im)
+    for c in 컷들:
+        d = 컷목록[c][0]; B = 컷영상(c, "클링").exists(); 확정 = (작품 / f"08_컷_영상/클링/원본/컷{c:02d}_확정.mp4").exists()
+        위, 아래 = 이름띠(f"컷 {c}   A 아스트라"), 이름띠(f"컷 {c}   B 클링" + ("" if 확정 else " (초안이라 조금 흐림)" if B else " (만들지 못함)"))
+        for i, (a, b) in enumerate(zip(영상(c, d, "아스트라", (w, h)), 영상(c, d, "클링", (w, h)) if B else [np.full((h, w, 3), 200, np.uint8)] * n(d))):
+            T = 시작표[c] + i / FPS; enc.stdin.write(np.vstack([위, 얹(a, T), 아래, 얹(b, T)]).tobytes())
+    마무리(tmp, enc, 출력, 폰판=False); print("길이", round(t, 2)); [print(f"{시작표[c]:6.2f}초부터 컷 {c}") for c in 컷들]
 
 def 이미지(p):
     im = Image.open(p).convert("RGB"); k = max(W / im.width, H / im.height); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS); x, y = (im.width - W) // 2, (im.height - H) // 2
@@ -103,6 +122,8 @@ def 배경음악(mix, 시각):
         if s + len(x) / SR < T[-1] - .2: print(f"  [알림] 배경음악 {b['이름']}이 {T[-1] - s - len(x) / SR:.1f}초 먼저 끝남")
 
 def 완성():
+    초안뿐 = [c["번호"] for c in 대본["컷"] if c.get("영상") == "클링" and not (작품 / f"08_컷_영상/클링/원본/컷{c['번호']:02d}_확정.mp4").exists()]
+    if 초안뿐: sys.exit(f"클링 컷 가운데 1080p로 확정하지 않은 것이 있음: {초안뿐}")
     변환 = 대본["변환장면"]; 본편번호 = n(제목길이) + len(변환) * (n(원안길이) + n(입체길이)); 번호, 시작표 = 본편번호, {}
     for c, (d, _, _) in 컷목록.items(): 시작표[c] = 번호 / FPS; 번호 += n(d)
     끝번호 = 번호; 본편시작, 본편끝 = 본편번호 / FPS, 끝번호 / FPS; 전체 = 본편끝 + 로고페이드 + 로고유지
@@ -127,4 +148,4 @@ def 완성():
     for i in range(n(로고페이드 + 로고유지)): 쓰기((로고 * min((i + 1) / n(로고페이드), 1)).astype(np.uint8))
     마무리(tmp, enc, 출력); print("본편", round(본편시작, 2), "~", round(본편끝, 2), "전체", round(전체, 2))
 
-if __name__ == "__main__": {"검수": 검수, "완성": 완성}[sys.argv[1]]()
+if __name__ == "__main__": {"비교": lambda: 비교([int(c) for c in sys.argv[2:]]), "검수": 검수, "완성": 완성}[sys.argv[1]]()
