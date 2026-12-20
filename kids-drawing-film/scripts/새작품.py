@@ -59,12 +59,15 @@ if 그림 and sorted(그림) != list(range(1, len(그림) + 1)): 알림.append(f
 if 짧은이름 in " ".join([정보.get("제목", ""), 정보.get("주인공", ""), 원문]): 알림.append(f"이야기에 아이 이름으로 보이는 '{짧은이름}'이 나옴. 제목·자막·목소리에 이 이름을 써도 되는지 물어야 함")
 
 이어하기 = (작업 / "실행기록.md").exists()
-for d in ["00_입력/그림", "01_스타일시안", "02_주인공_기준", "03_장면_이미지/배치도", "04_제목_화면/원안화면", "05_대본", "06_컷_재료/배경판", "06_컷_재료/추가장면", "06_컷_재료/표정", "06_컷_재료/조각",
+for d in ["00_입력/그림", "01_스타일시안", "02_주인공_기준", "03_장면_이미지/배치도", "04_제목_화면/원안화면", "04_제목_화면/포스터", "05_대본", "06_컷_재료/배경판", "06_컷_재료/추가장면", "06_컷_재료/표정", "06_컷_재료/조각",
           "07_소리/배경음악", "08_컷_영상/클링", "09_합본", "10_최종본", "도구"]: (작업 / d).mkdir(parents=True, exist_ok=True)
 for n in ["스토리라인", "대본", "배치도", "오리기", "움직임", "클링", "합본", "검사"]:
     if not (작업 / f"도구/{n}.py").exists(): shutil.copy2(스킬 / f"scripts/{n}.py", 작업 / "도구")
 if not (작업 / "04_제목_화면/엔딩로고.png").exists(): shutil.copy2(스킬 / "assets/엔딩로고.png", 작업 / "04_제목_화면")
 if 원문 and not (이어하기 and (작업 / "00_입력/스토리.txt").exists()): (작업 / "00_입력/스토리.txt").write_text(원문 + "\n", encoding="utf-8")                 # 뒤 단계는 모두 이 사본을 읽는다. 이어할 때는 고친 글을 덮지 않는다
+
+for i, q in enumerate(sorted(q for q in (입력 / "포스터").glob("*") if q.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")), 1):      # 제목 화면을 만들 때 참고할 영화 포스터
+    im = ImageOps.exif_transpose(Image.open(q)).convert("RGB"); im.thumbnail((2000, 2000), Image.LANCZOS); im.save(작업 / f"04_제목_화면/포스터/포스터{i}.png"); print(f"참고 포스터 {i}: {q.name}")
 
 칸, 정사각 = [], []
 글꼴 = ImageFont.load_default(40)
