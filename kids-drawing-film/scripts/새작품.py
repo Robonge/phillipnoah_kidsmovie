@@ -80,7 +80,7 @@ if 칸:
     판 = Image.new("RGB", (490 * 4, 490 * ((len(칸) + 3) // 4)), "white")
     for i, c in enumerate(칸): 판.paste(c, (i % 4 * 490, i // 4 * 490))
     판.save(작업 / "00_입력/그림_모아보기.png")
-if not 이어하기 and not 막힘: (작업 / "실행기록.md").write_text(f"# 실행 기록: {정보.get('제목') or 입력.name}\n\n- 입력: `{입력}`\n- 상태: **입력 검사**\n\n## 입력 검사\n\n" + "".join(f"- {x}\n" for x in 알림) + "\n## 사용량\n\n| 단계 | 이미지 장수 | 주간 사용률(사람이 알려준 값) |\n|---|---|---|\n", encoding="utf-8")
+if not 이어하기 and not 막힘: (작업 / "실행기록.md").write_text(f"# 실행 기록: {정보.get('제목') or 입력.name}\n\n- 입력: `{입력}`\n- 상태: **입력 검사**\n- 이미지 엔진: ②에서 고른다\n\n## 입력 검사\n\n" + "".join(f"- {x}\n" for x in 알림) + "\n## 사용량\n\n| 단계 | OpenAI 장수 | 제미나이 장수 | 주간 사용률(사람이 알려준 값) |\n|---|---|---|---|\n", encoding="utf-8")
 
 print("작업 폴더:", 작업); print("이어하기: 실행기록.md의 상태부터 읽는다" if 이어하기 else "막힘을 풀고 다시 실행한다" if 막힘 else "새 작품")
 for k, v in 정보.items(): print(f"  {k}: {v}")
