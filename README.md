@@ -2,7 +2,7 @@
 
 **아이가 그린 그림과 이야기 글로 1분 30초~2분짜리 동화 영상을 만드는 Codex 스킬입니다.** 만드는 일은 Codex가 하고, 사람은 8번 보고 고릅니다.
 
-![kids-drawing-film 작업 순서와 담당](안내그림/workflow.png)
+![kids-drawing-film workflow: 단계마다 사람이 하는 일과 예시 화면](안내그림/workflow_예시화면.png)
 
 ## 설치 (윈도우)
 
