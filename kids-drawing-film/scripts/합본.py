@@ -1,4 +1,4 @@
-# 컷 영상에 클링이 만든 소리·자막·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 완성 (제목부터 엔딩까지)
+# 컷 영상에 클링이 만든 소리·자막·배경음악을 얹어 잇는 스크립트. 사용법: python 도구/합본.py 완성 (제목부터 엔딩까지) | 시험 (확정하기 전에 흐름만 본다. 컷 번호와 시각이 찍힌다)
 import re, subprocess, sys, wave
 import numpy as np
 from pathlib import Path
@@ -38,7 +38,7 @@ def 컷소리(mix, 시작표):                   # 클링이 만든 컷 소리�
             k = min(int(.03 * SR), len(x)); x[:k] *= np.linspace(0, 1, k)[:, None]; k = max(len(x) - int(d * SR), int(.05 * SR)); k = min(k, len(x)); x[-k:] *= np.linspace(1, 0, k)[:, None]; 얹기(mix, x, 시작표[c])
         else: 없는소리.add(f"컷 {c}")
         for i, ((s, e), 줄) in enumerate(zip(T, 대사)): 자막표.append((시작표[c] + s, 시작표[c] + min(e + .25, d, T[i + 1][0] if i + 1 < len(T) else d), 줄["글"]))
-        if T and T[-1][1] > d + .05: sys.exit(f"컷 {c}: 말이 컷보다 {T[-1][1] - d:.2f}초 김. 대본.json의 길이를 늘리고 클링.py 맞추기와 컷만들기.py를 다시 돌린다")
+        if T and T[-1][1] > d + .05: sys.exit(f"컷 {c}: 말이 컷보다 {T[-1][1] - d:.2f}초 김. 프리비즈와 대본.json의 길이를 함께 늘려 그 컷을 다시 만든다")
     return 자막표
 
 try: 글꼴 = ImageFont.truetype("NotoSansKR-VF.ttf", 50); 글꼴.set_variation_by_axes([500])
@@ -47,8 +47,8 @@ def 자막(t):
     if 글꼴.getlength(t) > W * .9: print("  [알림] 자막이 화면보다 김:", t)
     im = Image.new("RGBA", (W, 120), (0, 0, 0, 0)); ImageDraw.Draw(im).text((W / 2, 60), t, font=글꼴, fill="white", anchor="mm", stroke_width=4, stroke_fill="black"); a = np.asarray(im).astype(np.float32); return a[..., :3], a[..., 3:] / 255
 
-def 영상(c, 길이, 방식=None, 크기=(W, H)):
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(컷영상(c, 방식)), "-vf", f"scale={크기[0]}:{크기[1]}:in_color_matrix=bt709", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE); f = None; 본 = 0
+def 영상(c, 길이, 크기=(W, H)):
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(컷영상(c)), "-vf", f"scale={크기[0]}:{크기[1]}:in_color_matrix=bt709", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE); f = None; 본 = 0
     for _ in range(n(길이)):
         b = p.stdout.read(크기[0] * 크기[1] * 3)
         if len(b) == 크기[0] * 크기[1] * 3: f = np.frombuffer(b, np.uint8).reshape(크기[1], 크기[0], 3); 본 += 1
@@ -74,6 +74,10 @@ def 자막얹기(v, T, 자막표, 그림, y0=int(H * .9) - 60):
         if s <= T < e: rgb, al = 그림[t]; v[y0:y0 + len(al)] = (v[y0:y0 + len(al)] * (1 - al) + rgb * al + .5).astype(np.uint8)
     return v
 
+딱지글꼴 = ImageFont.truetype("malgunbd.ttf", 40)
+def 딱지(v, 글):                             # 시험본 왼쪽 위에 컷 번호와 시각을 적는다. "0분 42초가 이상해"처럼 말할 수 있게 한다. 완성본에는 넣지 않는다
+    w = int(딱지글꼴.getlength(글)) + 40; im = Image.new("RGB", (w, 64), "black"); ImageDraw.Draw(im).text((20, 32), 글, font=딱지글꼴, fill="white", anchor="lm"); v[:64, :w] = np.asarray(im); return v
+
 def 이미지(p):
     im = Image.open(p).convert("RGB"); k = max(W / im.width, H / im.height); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS); x, y = (im.width - W) // 2, (im.height - H) // 2
     return np.asarray(im.crop((x, y, x + W, y + H))).astype(np.float32)
@@ -87,16 +91,20 @@ def 배경음악(mix, 시각):
         if 놓 + 0 > T[0] + .01: print(f"  [알림] 배경음악 {b['이름']}이 첫 점보다 {놓 - T[0]:.1f}초 늦게 시작함")
         if s + len(x) / SR < T[-1] - .2: print(f"  [알림] 배경음악 {b['이름']}이 {T[-1] - s - len(x) / SR:.1f}초 먼저 끝남")
 
-def 완성():
-    초안뿐 = [c["번호"] for c in 대본["컷"] if c.get("영상") == "클링" and not (작품 / f"08_컷_영상/클링/원본/컷{c['번호']:02d}_확정.mp4").exists()]
-    if 초안뿐: sys.exit(f"클링 컷 가운데 1080p로 확정하지 않은 것이 있음: {초안뿐}")
+def 완성(시험=False):
+    초안뿐 = [c["번호"] for c in 대본["컷"] if not (작품 / f"08_컷_영상/클링/원본/컷{c['번호']:02d}_확정.mp4").exists()]
+    if 초안뿐 and not 시험: sys.exit(f"1080p로 확정하지 않은 컷이 있음: {초안뿐}")
     변환 = 대본["변환장면"]; 본편번호 = n(제목길이) + len(변환) * (n(원안길이) + n(입체길이)); 번호, 시작표 = 본편번호, {}
     for c, (d, _) in 컷목록.items(): 시작표[c] = 번호 / FPS; 번호 += n(d)
     끝번호 = 번호; 본편시작, 본편끝 = 본편번호 / FPS, 끝번호 / FPS; 전체 = 본편끝 + 로고페이드 + 로고유지
     기준 = {"처음": 0, "본편": 본편시작, "본편끝": 본편끝, "끝": 전체, **{f"컷{c}": s for c, s in 시작표.items()}}
     mix = np.zeros((int(전체 * SR), 2), np.float32); 자막표 = 컷소리(mix, 시작표); 배경음악(mix, lambda p: 기준[p[0]] + p[1])
-    출력 = 작품 / f"09_합본/{파일이름(대본['제목'])}_완성초안.mp4"; tmp, enc = 인코더(mix, 출력); 그림 = {g: 자막(g) for _, _, g in 자막표}
-    쓰기 = lambda f: enc.stdin.write(np.ascontiguousarray(f).tobytes()); 섞기 = lambda a, b, k: (a * (1 - k) + b * k + .5).astype(np.uint8)
+    출력 = 작품 / f"09_합본/{파일이름(대본['제목'])}_{'시험본' if 시험 else '완성초안'}.mp4"; tmp, enc = 인코더(mix, 출력); 그림 = {g: 자막(g) for _, _, g in 자막표}
+    센 = 0
+    def 쓰기(f, 이름="앞부분"):
+        nonlocal 센
+        T = 센 / FPS; 센 += 1; enc.stdin.write(np.ascontiguousarray(딱지(np.array(f), f"{이름} · {int(T // 60)}:{T % 60:04.1f}") if 시험 else f).tobytes())
+    섞기 = lambda a, b, k: (a * (1 - k) + b * k + .5).astype(np.uint8)
     흰 = np.full((H, W, 3), 255, np.float32); 제목 = 이미지(작품 / "04_제목_화면/제목화면.png"); hf = n(흰페이드 / 2)
     for i in range(n(제목길이)): r = n(제목길이) - i; 쓰기(섞기(제목, 흰, 1 - r / hf) if r < hf else 제목.astype(np.uint8))
     for j, v0 in enumerate(변환):
@@ -109,10 +117,10 @@ def 완성():
         for v in 영상(c, d):
             v = 자막얹기(v.copy(), 번호 / FPS, 자막표, 그림); r = 끝번호 - 번호
             if r <= n(검정페이드): v = (v * ((r - 1) / n(검정페이드))).astype(np.uint8)
-            쓰기(v); 번호 += 1
+            쓰기(v, f"컷 {c}"); 번호 += 1
     L = Image.open(작품 / "04_제목_화면/엔딩로고.png").convert("RGBA"); L = L.resize((로고폭, round(L.height * 로고폭 / L.width)), Image.LANCZOS)
     로고 = np.zeros((H, W, 3), np.float32); a = np.asarray(L).astype(np.float32); y, x = (H - L.height) // 2, (W - 로고폭) // 2; 로고[y:y + L.height, x:x + 로고폭] = a[..., :3] * a[..., 3:] / 255
-    for i in range(n(로고페이드 + 로고유지)): 쓰기((로고 * min((i + 1) / n(로고페이드), 1)).astype(np.uint8))
+    for i in range(n(로고페이드 + 로고유지)): 쓰기((로고 * min((i + 1) / n(로고페이드), 1)).astype(np.uint8), "엔딩")
     마무리(tmp, enc, 출력); print("본편", round(본편시작, 2), "~", round(본편끝, 2), "전체", round(전체, 2))
 
-if __name__ == "__main__": {"완성": 완성}[sys.argv[1]]()
+if __name__ == "__main__": {"완성": 완성, "시험": lambda: 완성(True)}[sys.argv[1]]()

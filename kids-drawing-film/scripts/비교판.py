@@ -2,6 +2,7 @@
 # python <스킬>/scripts/비교판.py 시안 01      01_스타일시안/시안1_솜_OpenAI.png, 시안1_솜_제미나이.png … 를 읽는다. 01은 시안에 쓴 대표 그림 번호 → 01_스타일시안/시안_비교.jpg
 # python <스킬>/scripts/비교판.py 인물            02_주인공_기준/등장인물.json을 읽어 얼굴을 고정한 시트를 처음 나온 아이 그림 옆에 놓는다 → 02_주인공_기준/등장인물_비교.jpg
 # python <스킬>/scripts/비교판.py 장면 [번호…]  03_장면_이미지/01.png … 를 원본 옆에 놓는다. 번호를 적으면 그 장면만 → 03_장면_이미지/장면_비교.jpg
+# python <스킬>/scripts/비교판.py 장소            미리보기.json의 장소마다 프리비즈 밑그림 옆에 빈 장소 그림을 놓는다 → 03_장면_이미지/빈장소_비교.jpg
 import json, re, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -50,24 +51,35 @@ def 인물():
     for x in 표: 묶음.setdefault(x["기준"], []).append(x)
     줄들 = []
     for 기준, 사람들 in 묶음.items():
-        새 = Path("02_주인공_기준") / 기준; 줄 = [(f"{x['이름']}  아이 그림 {int(x['그림'])}번", Path(f"00_입력/그림/{x['그림']}.png"), 원본칸()) for x in 사람들]
+        새 = Path("02_주인공_기준") / 기준; 줄 = [(f"{x.get('번호', '')} {x['이름']}  아이 그림 {int(x['그림'])}번", Path(f"00_입력/그림/{x['그림']}.png"), 원본칸()) for x in 사람들]
         if not 새.exists(): print(f"[고칠 것] {', '.join(x['이름'] for x in 사람들)}의 기준 그림이 없음: {기준}"); 빠짐 = 1
-        줄들.append(줄 + [(f"{', '.join(x['이름'] for x in 사람들)}  고정할 얼굴", 새 if 새.exists() else None, W)])
+        줄들.append(줄 + [(f"{', '.join((x.get('번호', '') + ' ' + x['이름']).strip() for x in 사람들)}  고정할 모습", 새 if 새.exists() else None, W)])
     판만들기(줄들, Path("02_주인공_기준/등장인물_비교.jpg")); return 빠짐
 
 def 장면(고른):
     if not 인물표.exists(): print("[고칠 것] 등장인물.json이 없음. 얼굴을 고정하지 않고 장면을 만들었는지 확인한다(③)")
     번호들 = 고른 or sorted(p.stem for p in Path("00_입력/그림").glob("*.png")); 줄들, 빠짐 = [], 0
+    이야기 = Path("05_대본/스토리라인.json"); 차례 = list(dict.fromkeys(c["그림"] for c in json.loads(이야기.read_text(encoding="utf-8"))["컷"])) if 이야기.exists() else []
+    번호들 = sorted(번호들, key=lambda n: 차례.index(n) if n in 차례 else 99)                            # 그림 번호와 이야기 순서가 다른 작품이 있어 이야기 순서로 놓는다
     for n in 번호들:
         원, 새 = Path(f"00_입력/그림/{n}.png"), Path(f"03_장면_이미지/{n}.png")
         if not 원.exists(): sys.exit(f"[막힘] 원본 그림이 없음: {원}")
         if not 새.exists(): print(f"[알림] {n}번 장면 없음"); 빠짐 = 1
-        줄들.append([(f"{int(n)}번  아이 그림", 원, 원본칸()), (f"{int(n)}번  만든 장면", 새 if 새.exists() else None, W)])
+        줄들.append([(f"{f'이야기 {차례.index(n) + 1}번째 · ' if n in 차례 else ''}그림 {int(n)}번", 원, 원본칸()), (f"그림 {int(n)}번  만든 장면", 새 if 새.exists() else None, W)])
     판만들기(줄들, Path(f"03_장면_이미지/장면_비교{'_' + '_'.join(고른) if 고른 else ''}.jpg")); return 빠짐
+
+def 장소():
+    표 = json.loads(Path("05_대본/미리보기.json").read_text(encoding="utf-8")); 줄들, 빠짐 = [], 0
+    for 곳 in dict.fromkeys(c["장소"] for c in 표["컷"]):
+        밑, 새 = Path(f"03_장면_이미지/빈장소/밑그림_{곳}.png"), Path(표["장소"][곳].get("기준그림") or f"03_장면_이미지/빈장소/{곳}.png")
+        if not 새.exists(): print(f"[알림] {곳}의 빈 장소 그림 없음"); 빠짐 = 1
+        줄들.append([(f"{곳}  프리비즈", 밑 if 밑.exists() else None, W), (f"{곳}  빈 장소", 새 if 새.exists() else None, W)])
+    판만들기(줄들, Path("03_장면_이미지/빈장소_비교.jpg")); return 빠짐
 
 if __name__ == "__main__":
     a = [x.zfill(2) if x.isdigit() else x for x in sys.argv[1:]]
     if a[:1] == ["시안"] and len(a) == 2: sys.exit(시안(a[1]))
     if a == ["인물"]: sys.exit(인물())
+    if a == ["장소"]: sys.exit(장소())
     if a[:1] == ["장면"]: sys.exit(장면(a[1:]))
     sys.exit("쓰는 법은 이 파일 첫머리를 본다")

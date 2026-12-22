@@ -11,6 +11,8 @@ Show-Result "파이썬 꾸러미(numpy, opencv-python, pillow)" $꾸러미 "pyth
 Show-Result "FFmpeg" ([bool](Get-Command ffmpeg -ErrorAction SilentlyContinue) -and [bool](Get-Command ffprobe -ErrorAction SilentlyContinue)) "winget install Gyan.FFmpeg"
 $받아쓰기 = $false; try { $받아쓰기 = [bool](& ffmpeg -hide_banner -filters 2>$null | Select-String ' whisper ') } catch {}
 Show-Result "FFmpeg의 받아쓰기 기능" $받아쓰기 "winget install Gyan.FFmpeg (8 이상의 full 판)"
+$블렌더 = (Test-Path "$HOME\Apps\blender-*\blender.exe") -or (Test-Path "$env:ProgramFiles\Blender Foundation\*\blender.exe") -or [bool](Get-Command blender -ErrorAction SilentlyContinue)
+if (-not $블렌더) { Write-Output "[확인] 블렌더 없음 -> 프리비즈를 그림자 없는 단순한 그림으로 만든다. 그대로 써도 되고, 더 또렷하게 보려면 winget install BlenderFoundation.Blender" }
 $모델 = Join-Path $HOME ".cache\whisper\ggml-large-v3-turbo-q5_0.bin"
 Show-Result "한국어 받아쓰기 모델(574MB)" (Test-Path $모델) "New-Item -ItemType Directory -Force (Split-Path '$모델'); curl.exe -L -o '$모델' https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
 Show-Result "curl" ([bool](Get-Command curl.exe -ErrorAction SilentlyContinue)) "Windows 10 이상에는 들어 있음"

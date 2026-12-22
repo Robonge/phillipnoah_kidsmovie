@@ -8,7 +8,11 @@ from 가져오기 import 맞춰저장
 
 모델 = "gemini-nano-banana-3"
 주소 = f"https://generativelanguage.googleapis.com/v1beta/models/{모델}"
-장당달러 = .0504                    # 2K 한 장. 참고 그림과 생각하는 값은 따로 조금 더 든다
+값 = {"입력": 1.5e-6, "글과생각": 7.5e-6, "그림": 30e-6}      # 토큰 하나의 달러(2026-12-21 구글 가격표). 2K 한 장의 그림값은 $0.0504, 1K는 $0.0336이고 참고 그림과 생각하는 값이 따로 붙는다
+def 실제값(u):                       # 구글이 알려 준 토큰 수로 잰 실제 비용
+    그림 = sum(x.get("tokenCount", 0) for x in u.get("candidatesTokensDetails", []) if x.get("modality") == "IMAGE"); 글 = u.get("candidatesTokenCount", 0) - 그림 + u.get("thoughtsTokenCount", 0)
+    return u.get("promptTokenCount", 0) * 값["입력"], 글 * 값["글과생각"], 그림 * 값["그림"]
+쓴돈 = []
 
 def 키찾기():                       # 새로 넣은 키는 켜져 있던 프로그램에 전달되지 않으므로 윈도우 사용자 환경 변수도 직접 읽는다
     if os.environ.get("GEMINI_API_KEY"): return os.environ["GEMINI_API_KEY"].strip()
@@ -37,8 +41,8 @@ def 그림칸(p):                      # JPEG로 다시 담아 크기를 줄이�
 
 def 만들기(키, 일):
     답 = 부르기(키, ":generateContent", {"contents": [{"role": "user", "parts": [*map(그림칸, 일.get("참고", [])), {"text": 일["프롬프트"]}]}],
-        "generationConfig": {"responseModalities": ["IMAGE"], "thinkingConfig": {"thinkingLevel": "HIGH"}, "imageConfig": {"aspectRatio": "16:9", "imageSize": "2K"}}})
-    후보 = (답.get("candidates") or [{}])[0]
+        "generationConfig": {"responseModalities": ["IMAGE"], "thinkingConfig": {"thinkingLevel": 일.get("생각", "HIGH")}, "imageConfig": {"aspectRatio": "16:9", "imageSize": "2K"}}})
+    후보 = (답.get("candidates") or [{}])[0]; a, b, c = 실제값(답.get("usageMetadata", {})); 쓴돈.append(a + b + c)
     그림 = [x["inlineData"]["data"] for x in 후보.get("content", {}).get("parts", []) if "inlineData" in x and not x.get("thought")]
     if not 그림: raise RuntimeError(f"그림이 오지 않음: {후보.get('finishReason') or 답.get('promptFeedback') or '까닭을 알 수 없음'} {후보.get('finishMessage', '')}")
     return Image.open(io.BytesIO(base64.b64decode(그림[-1])))
@@ -61,4 +65,4 @@ if __name__ == "__main__":
     for n, r in zip(고른것, 결과):
         if isinstance(r, RuntimeError): print(f"{n}: 실패. {r}"); 실패 += 1; continue
         만든수 += 1; 실패 += not 맞춰저장(n, r)
-    print(f"제미나이 {만든수}장, 약 ${만든수 * 장당달러:.2f}" + (f", 실패 {실패}장" if 실패 else "")); sys.exit(bool(실패))
+    print(f"제미나이 {만든수}장, 실제 ${sum(쓴돈):.2f}" + (f", 실패 {실패}장" if 실패 else "")); sys.exit(bool(실패))
