@@ -1,13 +1,13 @@
 # 그림을 그리기 전에 상자 인형으로 전체 이야기를 미리 보는 영상을 만드는 스크립트(크레딧 0). 블렌더가 있으면 그림자까지 그리고 없으면 이 파일이 직접 그린다. 사용법: python 도구/미리보기.py [검사 | 빠르게 | 컷번호 …] (빠르게: 고치는 동안 블렌더 없이 그린다)
-# python 도구/미리보기.py [검사 | 빠르게 | 클링] [컷번호 …]   클링: 확정한 컷을 글자 없는 클링 4.0 참고 영상으로 만든다
+# python 도구/미리보기.py [검사 | 빠르게 | 바탕] [컷번호 …]   바탕: 확정한 컷을 글자 없는 시댄스 참고 영상으로 만든다
 import io, json, re, shutil, subprocess, sys, tempfile
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-클링판 = "클링" in sys.argv               # 클링 4.0에 줄 참고 영상: 글자 없이 24fps로 08_컷_영상/프리비즈/에 만든다
-작품 = Path(__file__).resolve().parent.parent; 폴더 = 작품 / ("08_컷_영상/프리비즈" if 클링판 else "05_대본/미리보기"); W, H, FPS = 1280, 720, (24 if 클링판 else 12)          # 클링 4.0은 720p보다 작은 바탕 영상을 받지 않는다
+바탕판 = "바탕" in sys.argv               # 시댄스에 줄 참고 영상: 글자 없이 24fps로 08_컷_영상/프리비즈/에 만든다
+작품 = Path(__file__).resolve().parent.parent; 폴더 = 작품 / ("08_컷_영상/프리비즈" if 바탕판 else "05_대본/미리보기"); W, H, FPS = 1280, 720, (24 if 바탕판 else 12)          # 영상 모델은 720p보다 작은 바탕 영상을 받지 않는다
 빛 = np.array([-.35, -.55, .76])                                          # 왼쪽 앞 위에서 비춘다
 # 좌표: x 오른쪽, y 앞(화면 안쪽), z 위. 단위는 미터. 방향은 도(0 = 안쪽을 봄, 90 = 오른쪽을 봄, 180 = 우리를 봄)
 
@@ -132,7 +132,7 @@ def 블렌더로(d, 컷들, 곳):                    # 컷마다 상자 꼭짓�
 
 def 프레임(d, c, t, 시작, 글, 그린것=None):
     im, 누 = 그리기(d, c, t); im = Image.open(그린것).convert("RGB") if 그린것 else Image.fromarray(im); D = ImageDraw.Draw(im); f = 글꼴(26)
-    if 클링판: return im
+    if 바탕판: return im
     for i, (k, p) in enumerate(d["인물"].items(), 1):
         y, x = np.nonzero(누 == i)
         if len(x) > 60: 말 = f"{k} {p['이름']}"; D.text((min(max(x.mean(), 60), W - 60), max(y.min() - 6, 66)), 말, font=f, fill="black", anchor="mb", stroke_width=4, stroke_fill="white")
@@ -153,9 +153,9 @@ def 보임(d, c, t):                          # {번호: (화면 가로 자리 0
         if len(x) > 12: 결과[k] = (x.mean() / 320, len(x) / 57600)
     return 결과
 
-def 안보이는물건(d, c):                      # 장소의 물건 가운데 컷 내내 화면에 안 나오는 것, 물건 가짓수. 클링.py가 장소 그림을 넣어도 되는지 볼 때 쓴다
+def 안보이는물건(d, c):                      # 장소의 물건 가운데 컷 내내 화면에 안 나오는 것, 물건 가짓수. 컷영상.py가 장소 그림을 넣어도 되는지 볼 때 쓴다
     이름들 = list(dict.fromkeys(o["이름"] for o in d["장소"][c["장소"]]["물건"] if o.get("이름"))); 표 = {n: i for i, n in enumerate(이름들, 1)}; 빈 = {**c, "숨김": [*c.get("숨김", []), *d["인물"]]}
-    몫 = np.max([np.bincount(그리기(d, 빈, c["길이"] * k / 4, 320, 180, 표)[1].ravel(), minlength=len(표) + 1) for k in range(5)], 0) / 57600; return [n for n, i in 표.items() if 몫[i] < .002], len(표)
+    몫 = np.max([np.bincount(그리기(d, 빈, c["길이"] * k / 4, 320, 180, 표)[1].ravel(), minlength=len(표) + 1) for k in range(5)], 0) / 57600; return [n for n, i in 표.items() if 몫[i] < .0005], len(표)
 
 def 물리검사(d, 컷들):
     """원칙 2: 사라지거나 저절로 움직이는 것, 벽을 지나는 것, 공중에 뜬 것, 화면 밖에서 벌어지는 일을 찾는다. 일부러 그런 것은 물건의 "스스로"나 컷의 "허용"에 까닭을 적는다."""
@@ -250,7 +250,7 @@ def 검사(d, 컷들, 줄거리):
             옛 = c["앞자리"].get(k); 지금 = 상태(c, k, 0)[0][:2]
             if 옛 and 옛[0] == c["장소"] and not c.get("시간지남") and "자리" in 옛[1] and (멀 := np.hypot(*(np.array(옛[1]["자리"]) - 지금))) > 1: 볼.append(f"컷 {n}: {이름(k)}가 앞에 있던 자리에서 {멀:.1f}m 떨어진 곳에서 시작함")
             if k not in 본 and k not in 나올 and k not in 괜찮 and (안 := 곳.get("안")) and 안[0] <= 지금[0] <= 안[2] and 안[1] <= 지금[1] <= 안[3]: 볼.append(f"컷 {n}: {이름(k)}가 화면에는 없지만 아직 같은 곳 안에 있음")
-        for k in c["길"]:                  # 이동 빠르기(키/초): 0.3~1 걷기, 1~1.8 빠른 걸음, 1.8~ 달리기. 클링.py의 '걸음'과 같은 문턱. 이야기가 느긋한데 빠르면 영상에서 발을 안 딛고 미끄러진다
+        for k in c["길"]:                  # 이동 빠르기(키/초): 0.3~1 걷기, 1~1.8 빠른 걸음, 1.8~ 달리기. 컷영상.py의 '걸음'과 같은 문턱. 이야기가 느긋한데 빠르면 영상에서 발을 안 딛고 미끄러진다
             if k not in d["인물"] or c["길"][k][0].get("따라"): continue
             v = max((np.hypot(*(np.array(상태(c, k, t + .5)[0][:2]) - 상태(c, k, t)[0][:2])) / .5 for t in np.arange(0, L - .49, .25)), default=0) / d["인물"][k].get("키", 1)
             이야기 = " ".join(str(줄거리[n].get(x, "")) for x in ("감정", "글", "몸짓"))
@@ -285,12 +285,12 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["검사"]: sys.exit(문제)
     시작, s = {}, 0
     for c in 컷들: 시작[c["번호"]] = s; s += c["길이"]
-    빠르게 = "빠르게" in sys.argv; 고른 = {int(x) for x in sys.argv[1:] if x not in ("빠르게", "클링")} or set(시작); 할것 = [c for c in 컷들 if c["번호"] in 고른 or (not 클링판 and not (폴더 / f"컷{c['번호']:02d}.mp4").exists())]       # 클링 판은 고른 컷만(안 고르면 전부)
+    빠르게 = "빠르게" in sys.argv; 고른 = {int(x) for x in sys.argv[1:] if x not in ("빠르게", "바탕")} or set(시작); 할것 = [c for c in 컷들 if c["번호"] in 고른 or (not 바탕판 and not (폴더 / f"컷{c['번호']:02d}.mp4").exists())]       # 바탕 판은 고른 컷만(안 고르면 전부)
     with tempfile.TemporaryDirectory() as 임시:
-        곳 = Path(임시) if 블렌더() and (클링판 or not 빠르게) else None
+        곳 = Path(임시) if 블렌더() and (바탕판 or not 빠르게) else None
         if 곳: 블렌더로(d, 할것, 곳)
         with ProcessPoolExecutor(6) as ex: print("블렌더로" if 곳 else "블렌더 없이", "만든 컷:", *ex.map(컷만들기, [(d, c, 시작[c["번호"]], 줄거리[c["번호"]]["글"], 곳) for c in 할것]))
-    if 클링판: print(f"08_컷_영상/프리비즈/ · 클링 바탕 영상 {len(할것)}개 (1280×720, 24fps, 글자 없음)"); sys.exit(문제)
+    if 바탕판: print(f"08_컷_영상/프리비즈/ · 바탕 영상 {len(할것)}개 (1280×720, 24fps, 글자 없음)"); sys.exit(문제)
     목록 = 폴더 / "목록.txt"; 목록.write_text("".join(f"file '컷{c['번호']:02d}.mp4'\n" for c in 컷들), encoding="utf-8"); 나감 = 작품 / "05_대본/전체_미리보기.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(목록), "-c", "copy", "-movflags", "+faststart", str(나감)], check=True); 목록.unlink(); 모음(컷들)
     print(f"05_대본/전체_미리보기.mp4 · 컷 {len(컷들)}개 · {s:g}초")

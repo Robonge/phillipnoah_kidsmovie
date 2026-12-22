@@ -14,7 +14,7 @@ def 첫화면(c): return M.작품 / f"08_컷_영상/프리비즈/컷{c:02d}.mp4"
 
 def 뽑기(c):
     그림.mkdir(parents=True, exist_ok=True); p = 그림 / f"컷{c:02d}_프리비즈첫.png"
-    if not 첫화면(c).exists(): print(f"[막힘] 컷 {c}: 프리비즈가 없음(python 도구/미리보기.py 클링 {c})"); return 1
+    if not 첫화면(c).exists(): print(f"[막힘] 컷 {c}: 프리비즈가 없음(python 도구/미리보기.py 바탕 {c})"); return 1
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(첫화면(c)), "-frames:v", "1", str(p)], check=True); print(p.relative_to(M.작품).as_posix()); return 0
 
 def 겹치기(c):

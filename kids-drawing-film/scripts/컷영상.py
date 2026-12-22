@@ -1,48 +1,43 @@
-# 클링으로 만든 컷을 주고받고 컷 길이에 맞추는 스크립트(작업 폴더에서 실행). 클링을 부르는 일은 Codex가 커넥터로 한다
-# 모델: 할일의 "모델"이 "4.0"(기본. 시작 그림 + 프리비즈 영상 + 인물 그림)이나 "4.5"(시작 그림만, 있으면 끝 그림도)
-# python 도구/클링.py 프롬프트 [컷...]                할일.json의 영어에 이동·소리 글을 붙여 보낼 글을 만들고 검사한다. 사용자가 보자고 할 때 쓸 우리말 확인판 프롬프트_확인_N.jpg도 그린다
-# python 도구/클링.py 승인 컷...                     사용자가 시작 그림과 크레딧을 좋다고 한 컷을 적는다. 그 뒤 시작 그림이나 길이가 바뀌면 보내지 않는다
-# python 도구/클링.py 보내기 컷...                   승인한 컷만 올릴 파일의 순서와 클링에 보낼 값을 보여준다
-# python 도구/클링.py 올리기 파일 주소 표 [컷]         file_upload가 준 uploadUrl과 ticket으로 그림이나 프리비즈를 올리고 답을 보여준다. 인물 기준 그림처럼 이름에 컷 번호가 없으면 컷을 적는다
-# python 도구/클링.py 받기 초안 4=주소 5=주소          받은 영상을 원본/후보/컷04_1.mp4 … 로 둔다. 같은 컷을 다시 뽑으면 컷04_2.mp4가 된다
-# python 도구/클링.py 후보듣기 [컷...]                후보마다 대본대로 말했는지 받아쓴다(기록은 남기지 않는다)
-# python 도구/클링.py 후보영상 [컷...]                컷마다 후보를 차례로 이은 후보_비교.mp4를 만든다(다시 뽑은 컷을 견줄 때)
-# python 도구/클링.py 고르기 4=2 5=1                 쓰기로 한 후보를 그 컷의 영상으로 쓴다
-# python 도구/클링.py 받기 확정 4=주소                4.5의 1080p 확정본을 받아 컷 길이에 맞춘다
-# python 도구/클링.py 맞추기 [컷...]                  대본의 길이나 할일.json의 파일시작을 바꾼 뒤 받은 영상에서 다시 자른다
-# python 도구/클링.py 듣기 [컷...]                    받은 영상을 받아써서 대본과 맞는지 보고, 말이 나오는 시각을 07_소리/말시각.json에 적는다
+# 시댄스로 만든 컷을 주고받고 컷 길이에 맞추는 스크립트(작업 폴더에서 실행). 시댄스를 부르는 일은 Codex가 힉스필드 플러그인으로 한다
+# 시댄스에 주는 것: 시작 그림(첫 화면) + 프리비즈 영상(카메라, 자리, 시간) + 인물 시트 + 빈 장소 그림
+# python 도구/컷영상.py 프롬프트 [컷...]              할일.json의 영어에 이동·소리 글을 붙여 보낼 글을 만들고 검사한다. 사용자가 보자고 할 때 쓸 우리말 확인판 프롬프트_확인_N.jpg도 그린다
+# python 도구/컷영상.py 승인 컷...                   사용자가 시작 그림과 크레딧을 좋다고 한 컷을 적는다. 그 뒤 시작 그림이나 길이가 바뀌면 보내지 않는다
+# python 도구/컷영상.py 보내기 컷...                 승인한 컷만 올릴 파일과 힉스필드에 보낼 값을 보여준다
+# python 도구/컷영상.py 받기 초안 4=주소 5=주소        받은 초안을 원본/후보/컷04_1.mp4 … 로 둔다. 같은 컷을 다시 뽑으면 컷04_2.mp4가 된다
+# python 도구/컷영상.py 후보듣기 [컷...]              후보마다 대본대로 말했는지 받아쓴다(기록은 남기지 않는다)
+# python 도구/컷영상.py 후보영상 [컷...]              컷마다 후보를 차례로 이은 후보_비교.mp4를 만든다(다시 뽑은 컷을 견줄 때)
+# python 도구/컷영상.py 고르기 4=2 5=1               쓰기로 한 후보를 그 컷의 영상으로 쓴다
+# python 도구/컷영상.py 받기 확정 4=주소              화질을 키운 1080p를 받아 컷 길이에 맞춘다
+# python 도구/컷영상.py 맞추기 [컷...]                대본의 길이나 할일.json의 파일시작을 바꾼 뒤 받은 영상에서 다시 자른다
+# python 도구/컷영상.py 듣기 [컷...]                  받은 영상을 받아써서 대본과 맞는지 보고, 말이 나오는 시각을 07_소리/말시각.json에 적는다
 import difflib, hashlib, io, json, math, os, re, shutil, subprocess, sys, tempfile
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from 대본 import 대본읽기, 작품, 다듬기, 파일시작
+import 미리보기
 
-폴더 = 작품 / "08_컷_영상/클링"; 원본 = 폴더 / "원본"
+초당크레딧 = 3                      # 시댄스 2.5 초안(480p) 1초에 실제로 든 힉스필드 크레딧(2026-12-22)
+폴더 = 작품 / "08_컷_영상/컷"; 원본 = 폴더 / "원본"
 대본 = 대본읽기(); 컷표 = {c["번호"]: c for c in 대본["컷"]}
 받아쓰기모델 = Path(os.environ.get("WHISPER_MODEL") or Path.home() / ".cache/whisper/ggml-large-v3-turbo-q5_0.bin")
 def 실행(*a, cwd=None): return subprocess.run([str(x) for x in a], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd)
 def 자료(p, 빈): p = 작품 / p; return json.loads(p.read_text(encoding="utf-8")) if p.exists() else 빈
 
 def 막힘(c, x):                       # 보낼 준비가 안 된 까닭. 없으면 빈 글
-    if not x.get("프롬프트") or x["프롬프트"] != 보낼글(c, x): return f"보낼 글이 없거나 글을 고친 뒤 다시 만들지 않았다. python 도구/클링.py 프롬프트 {c}"
+    if not x.get("프롬프트") or x["프롬프트"] != 보낼글(c, x): return f"보낼 글이 없거나 글을 고친 뒤 다시 만들지 않았다. python 도구/컷영상.py 프롬프트 {c}"
     return "" if x.get("승인") == 승인값(c, x) else "사용자가 이 시작 그림과 크레딧을 아직 확인하지 않았다. 시작 그림 검수 → 승인 순서로 한다"
 
-def 올리기(파일, 주소, 표, 컷=None):           # 파일 이름은 보내지 않는다
-    번 = 컷 or next(iter(re.findall(r"^컷(\d+)(?=[_.])", Path(파일).name)), None); 말 = 막힘(int(번), 할일읽기().get(str(int(번)), {})) if 번 else "컷 번호를 함께 적는다"
-    if 말: print(f"[막힘] {Path(파일).name}: {말}"); return 1
-    이름, 종류 = ("guide.mp4", "video/mp4") if Path(파일).suffix.lower() == ".mp4" else ("frame.png", "image/png")
-    r = 실행("curl", "-sS", "--fail-with-body", "-m", 120, "--form-string", f"ticket={표}", "-F", f"file=@{파일};filename={이름};type={종류}", 주소); print(r.stdout or r.stderr); return r.returncode
-
-def 보내기(번호):                     # 커넥터에 넣을 값. <파일> 자리에는 올린 뒤 받은 주소를 넣는다
-    d, 나쁨 = 할일읽기(), 0
+def 보내기(번호):                     # 힉스필드 generate_video_batch에 넣을 값. medias의 value에는 올린 뒤 받은 media_id를 넣는다
+    d, 나쁨, 초 = 할일읽기(), 0, 0
     for c in 번호:
         x = d.get(str(c), {}); 말 = 막힘(c, x)
         if 말: print(f"[막힘] 컷 {c}: {말}"); 나쁨 = 1; continue
-        칸 = lambda p: f"<{p.relative_to(작품).as_posix()}>"
-        if 사영(x): 값 = {"tool": "omni_ref_video", "model": "kling-video-v4_0", "resolution": "1080p", "inputs": {**{f"image_{i}": 칸(p) for i, (p, _) in enumerate(그림차례(c, x), 1)}, "video_1": 칸(프리비즈(c))}}
-        else: 값 = {"tool": "image_to_video", "model": "kling-video-v4_5_preview", "resolution": "480p", "inputs": {"first_image": 칸(시작그림(c)), **({"tail_image": 칸(끝그림(c))} if 끝그림(c).exists() else {})}}
-        print(f"--- 컷 {c}\n{json.dumps(값 | {'duration': x['초'], 'aspect_ratio': '16:9', 'imageCount': x.get('번수', 1), 'prompt': x['프롬프트']}, ensure_ascii=False, indent=1)}")
+        파일 = ([(시작그림(c), "start_image")] if 시작그림(c).exists() else []) + [(프리비즈(c), "video_references")] + [(p, "image_references") for p, _ in 그림차례(c, x)]; 초 += x["초"] * x.get("번수", 1)
+        값 = {"model": "seedance_2_5", "mode": "omni_reference", "resolution": "480p", "draft": True, "generate_audio": True, "duration": x["초"], "aspect_ratio": "16:9", "prompt": x["프롬프트"], "medias": [{"role": r, "value": f"<{p.relative_to(작품).as_posix()}>"} for p, r in 파일]}
+        print(f"--- 컷 {c} · {x.get('번수', 1)}번\n{json.dumps(값, ensure_ascii=False, indent=1)}")
+    if 초: print(f"모두 {초}초, 약 {초 * 초당크레딧}크레딧. 보내기 전에 estimate_video_cost로 다시 본다")
     return 나쁨
 
 def 소리글(c):                       # 길면 영상 품질이 떨어지므로 짧게 쓴다. 목소리 설명은 모든 컷에 똑같은 글로 들어가야 목소리가 덜 달라진다
@@ -54,34 +49,37 @@ def 소리글(c):                       # 길면 영상 품질이 떨어지므�
 할일파일 = 폴더 / "할일.json"
 def 할일읽기(): return json.loads(할일파일.read_text(encoding="utf-8")) if 할일파일.exists() else {}
 def 할일쓰기(d): 폴더.mkdir(parents=True, exist_ok=True); 할일파일.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-def 사영(x): return str(x.get("모델", "4.0")) == "4.0"        # 4.0만 프리비즈 영상을 받는다. 4.5는 시작 그림과 글로만 움직인다
 def 시작그림(c): return 작품 / f"08_컷_영상/시작그림/컷{c:02d}_첫.png"
-def 끝그림(c): return 작품 / f"08_컷_영상/시작그림/컷{c:02d}_끝.png"             # 4.5에서만, 그려 두었을 때만 쓴다
-def 프리비즈(c): return 작품 / f"08_컷_영상/프리비즈/컷{c:02d}.mp4"          # python 도구/미리보기.py 클링 N 으로 만든다(1280×720, 글자 없음)
-def 장소그림(x): return 작품 / x["장소그림"] if x.get("장소그림") else None      # 시작 그림에 장소가 보이므로 보통은 넣지 않는다. 카메라가 움직여 새로 드러나는 곳이 있을 때만 그곳만 담은 그림을 적는다
+def 프리비즈(c): return 작품 / f"08_컷_영상/프리비즈/컷{c:02d}.mp4"          # python 도구/미리보기.py 바탕 N 으로 만든다(1280×720, 글자 없음)
+def 장소(c): d = 자료("05_대본/미리보기.json", {"컷": [], "장소": {}}); return next((k["장소"] for k in d["컷"] if k["번호"] == c), None), d
+def 장소그림(c, x):                   # 미리보기.json의 장소마다 적은 '기준그림'(인물이 없는 빈 장소 그림). 할일에 "장소그림"이 있으면 그 그림, ""이면 넣지 않는다
+    if "장소그림" in x: return 작품 / x["장소그림"] if x["장소그림"] else None
+    곳, d = 장소(c); return 작품 / (d["장소"].get(곳, {}).get("기준그림") or f"05_대본/{곳}의 기준그림을 미리보기.json에 적지 않음")
 def 인물그림(x):                     # [(파일, 영어 이름, 우리말 이름)]
     표 = {a["이름"]: a for a in 자료("02_주인공_기준/등장인물.json", [])}
     return [(작품 / "02_주인공_기준" / 표[n]["기준"], 표[n].get("영어", ""), n) if n in 표 else (None, "", n) for n in x.get("인물", [])]
-def 그림차례(c, x):                   # 4.0에 줄 그림 [(파일, 무엇인지)]. 이 순서가 @Image1, 2, 3이다. 인물 → 장소(있으면) → 시작 그림
+def 그림차례(c, x):                   # 참고 그림 [(파일, 무엇인지)]. 이 순서가 Reference image 1, 2, 3이다. 인물 → 장소
     묶음 = {}; [묶음.setdefault(p, []).append(영) for p, 영, _ in 인물그림(x)]            # 한 시트에 여럿이 있으면 그림 하나로 센다
-    return [(p, f"shows {' and '.join(영들)}") for p, 영들 in 묶음.items()] + ([(장소그림(x), f"shows {x.get('장소설명', 'the place')}")] if 장소그림(x) else []) + ([(시작그림(c), "is the first frame")] if 시작그림(c).exists() else [])
+    return [(p, f"shows {' and '.join(영들)}") for p, 영들 in 묶음.items()] + ([(장소그림(c, x), f"shows {x.get('장소설명', 'the place')}")] if 장소그림(c, x) else [])
+뜨는이동 = ("날개", "헤엄", "떠다님")     # 늘 떠 있는 것이 정상이라 띄움을 몸짓으로 세지 않는다. 미리보기.py 검사와 같은 목록
+def 기본이동(d, 표, n): return d["인물"][n].get("이동") or 표.get(n, {}).get("이동") or "두 발"
 def 몸짓필요(c):                     # 프리비즈에서 상자의 높이·띄움이 바뀌거나 안겨 가는 인물(앉기, 뛰기, 미끄럼, 쪼그리기, 안기기). 상자는 이런 몸짓을 못 보여주므로 글로 적어야 한다
     p = 작품 / "05_대본/미리보기.json"
     if not p.exists(): return []
-    d = json.loads(p.read_text(encoding="utf-8")); k = next((q for q in d["컷"] if q["번호"] == c), {}); 이름 = []; 뜸 = {a["번호"] for a in 자료("02_주인공_기준/등장인물.json", []) if a.get("이동") in ("날개", "헤엄", "떠다님")}      # 늘 떠 있는 인물은 띄움이 몸짓이 아니다
+    d = json.loads(p.read_text(encoding="utf-8")); k = next((q for q in d["컷"] if q["번호"] == c), {}); 이름 = []; q = 작품 / "02_주인공_기준/등장인물.json"; 표 = {a["번호"]: a for a in json.loads(q.read_text(encoding="utf-8"))} if q.exists() else {}
     for n, 점 in k.get("움직임", {}).items():
-        if n in d.get("인물", {}) and any(q.get("띄움", 0) and n not in 뜸 or q.get("따라") or q.get("높이", 1) != 1 for q in 점): 이름.append(d["인물"][n]["이름"])
+        if n in d.get("인물", {}) and any((q.get("띄움", 0) and 기본이동(d, 표, n) not in 뜨는이동) or q.get("따라") or q.get("높이", 1) != 1 for q in 점): 이름.append(d["인물"][n]["이름"])
     return 이름
 걸음 = [(.3, "걷기", "walks"), (1.0, "빠른 걸음", "walks briskly"), (1.8, "달리기", "runs")]     # 키에 견준 초속(키/초) 문턱. 미리보기.py 검사와 같은 값
 발 = {"두 발": " on two legs", "네 발": " on four paws"}
 느긋 = re.compile("느긋|천천히|살금|어슬렁|터벅|산책|조심조심")
-def 이동(c):                         # 프리비즈 이동 구간마다 이동 방식을 자동으로 정한다 [(이름, 종류, 영어, 키당 빠르기)]. 인물의 기본 방식은 등장인물.json '이동'(두 발, 네 발, 날개, 헤엄)
+def 이동(c):                         # 프리비즈 이동 구간마다 이동 방식을 자동으로 정한다 [(이름, 종류, 영어, 키당 빠르기)]. 인물의 기본 방식은 등장인물.json '이동'(두 발, 네 발, 날개, 헤엄, 떠다님)
     p, q = 작품 / "05_대본/미리보기.json", 작품 / "02_주인공_기준/등장인물.json"
     if not p.exists(): return []
     d = json.loads(p.read_text(encoding="utf-8")); k = next((x for x in d["컷"] if x["번호"] == c), {}); 표 = {a["번호"]: a for a in json.loads(q.read_text(encoding="utf-8"))} if q.exists() else {}; 결과 = []
     for n, 점 in k.get("움직임", {}).items():
         if n not in d.get("인물", {}): continue
-        영, 기본 = 표.get(n, {}).get("영어", d["인물"][n]["이름"]), 표.get(n, {}).get("이동", "두 발"); 구간 = []
+        영, 기본 = 표.get(n, {}).get("영어", d["인물"][n]["이름"]), 기본이동(d, 표, n); 구간 = []
         for a, b in zip(점, 점[1:]):
             if a.get("따라") or b.get("따라") or "자리" not in a or "자리" not in b or b["t"] <= a["t"]: continue      # 안겨 가는 인물은 안은 인물의 걸음을 따른다
             v = math.dist(a["자리"], b["자리"]) / (b["t"] - a["t"]) / d["인물"][n].get("키", 1)
@@ -99,37 +97,32 @@ def 이동(c):                         # 프리비즈 이동 구간마다 이동
 def 몸짓글(c):                       # 스토리라인에 컷마다 적은 몸짓(부위·범위·속도 한 줄)
     p = 작품 / "05_대본/스토리라인.json"
     return next((q.get("몸짓", "") for q in json.loads(p.read_text(encoding="utf-8"))["컷"] if q["번호"] == c), "") if p.exists() else ""
-몸짓규칙 = "Every character moves in its own natural way, feet really stepping when walking or running, wings flapping when flying, never gliding. Perform body motions as written below. Movements are continuous and natural, not stiff."
-def 앞글(c, x):                       # 프리비즈는 카메라, 자리, 시간만 맡는다. 몸짓과 이동 방식은 글로 적는다
-    if 사영(x):
-        처음 = "Open exactly on the first frame image and keep its look, camera and place. " if 시작그림(c).exists() else "Redraw everything to look like the images. "
-        글 = " ".join(f"@Image{i} {말}." for i, (_, 말) in enumerate(그림차례(c, x), 1)) + f" {처음}@Video1 is a plain block animation: follow it only for the camera, where each character goes and when. The blocks are stand-ins, never copy their shape. {몸짓규칙}"
-    else: 글 = f"Open exactly on the first image and keep its look, camera and place. {몸짓규칙}"
-    return 글 + (f" How they move: {'; '.join(q[2] for q in 이동(c))}." if 이동(c) else "")
+몸짓규칙 = "The blocks only show where and when. Every character moves in its own natural way, feet really stepping when walking or running, wings flapping when flying, never gliding like a block. Perform body motions as written below. Movements are continuous and natural, not stiff."
+def 앞글(c, x):                       # 프리비즈는 카메라, 자리, 시간만 맡는다. 몸짓과 이동 방식은 글로 적는다. 실제 작품 22컷에 쓴 문장이라 바꾸지 않는다
+    처음 = "The video opens exactly on the start image and keeps its look, camera and room. The reference video is a plain block animation whose first frame matches the start image: follow it only for the camera, where each character goes and when. " if 시작그림(c).exists() else "The reference video is a plain block animation: follow it only for the camera, where each character goes and when, and redraw everything to look like the reference images. "
+    return 처음 + 몸짓규칙 + "".join(f" Reference image {i} {말}." for i, (_, 말) in enumerate(그림차례(c, x), 1)) + (f" How they move: {'; '.join(q[2] for q in 이동(c))}." if 이동(c) else "")
 def 보낼글(c, x): return f"{앞글(c, x)}\nOne continuous shot. {x['영어'].strip()}\n{소리글(c)}"
 겉모습 = re.compile(r"\b(red|orange|yellow|green|blue|purple|pink|white|black|brown|gr[ae]y|golden|fluffy|furry|wearing|dress(?:ed)?|skirt|shirt|jacket|pants|shoes|hat|cap|scarf|ribbon)\b", re.I)
-def 승인값(c, x):                    # 사용자는 시작 그림과 크레딧을 확인한다. 그림, 모델, 길이, 번수가 바뀌면 다시 확인받는다
-    return ["4.0" if 사영(x) else "4.5", x["초"], x.get("번수", 1)] + [hashlib.sha1(p.read_bytes()).hexdigest()[:10] for p in ([시작그림(c)] if 사영(x) else [시작그림(c), 끝그림(c)]) if p.exists()]
+def 승인값(c, x):                    # 사용자는 시작 그림과 크레딧을 확인한다. 그림, 길이, 번수가 바뀌면 다시 확인받는다
+    return [x["초"], x.get("번수", 1)] + [hashlib.sha1(p.read_bytes()).hexdigest()[:10] for p in [시작그림(c)] if p.exists()]
 def 우리말글(c):                     # 사람이 볼 소리 설명
     줄들, 목소리 = 컷표[c].get("대사", []), 대본.get("목소리", {}); 글 = [f"{줄['누가']}{', 화면 밖' if 줄.get('화면밖') else ''} ({목소리.get(줄['누가'], {}).get('우리말', '')}): \"{줄['글']}\"" for 줄 in 줄들] or ["대사 없음"]
     return "\n".join(글 + ([f"효과음: {', '.join(v['우리말'] for v in 컷표[c]['효과음'])}"] if 컷표[c].get("효과음") else ["효과음 없음"]))
 
 def 검사(c, x):                       # ([고칠 것], [확인])
     고칠 = [f"{k} 없음" for k in ("우리말", "영어", "초") if not x.get(k)]; 볼 = []; L = 컷표[c]["길이"]
-    if str(x.get("모델", "4.0")) not in ("4.0", "4.5"): 고칠.append("모델은 4.0이나 4.5만 쓴다")
     if 고칠: return 고칠, 볼
-    if x["초"] < 3: 고칠.append("클링은 3초부터다. 대본의 길이를 3초 이상으로")
-    if 사영(x):
-        if not x.get("인물"): 고칠.append("'인물'이 비어 있음")
-        고칠 += [f"등장인물.json에 {n}의 기준 그림이나 '영어' 이름이 없음" for p, 영, n in 인물그림(x) if not p or not p.exists() or not 영]
-        if not 프리비즈(c).exists(): 고칠.append(f"글자 없는 프리비즈가 없음(python 도구/미리보기.py 클링 {c})")
-        if x["초"] != L: 고칠.append(f"초({x['초']})와 대본의 길이({L})가 같아야 함(프리비즈 길이를 따른다)")
-        if not 시작그림(c).exists() and not 장소그림(x): 고칠.append("시작 그림이 없음. 시작 그림을 그리지 못한 컷이면 '장소그림'을 적는다")
-    else:
-        if not 시작그림(c).exists(): 고칠.append("시작 그림이 없음")
-        if 끝그림(c).exists() and x["초"] != L or x["초"] < L: 고칠.append(f"초({x['초']})가 대본의 길이({L})와 맞지 않음. 끝 그림이 있으면 같게, 없으면 같거나 길게")
-        볼.append("4.5는 프리비즈 영상을 받지 않는다. 누가 어디로 가는지 영어에 적었는지 본다")
-    if 장소그림(x): 고칠 += [] if 장소그림(x).exists() else [f"장소 그림이 없음({x['장소그림']})"]; 볼.append(f"장소 그림 {장소그림(x).name}에 그 컷 화면에 나오는 것만 있는지 연다")
+    if x["초"] != L or x["초"] < 4: 고칠.append(f"초({x['초']})는 4초 이상이고 대본의 길이({L})와 같아야 함(프리비즈 길이를 따른다)")
+    if not x.get("인물"): 고칠.append("'인물'이 비어 있음")
+    고칠 += [f"등장인물.json에 {n}의 기준 그림이나 '영어' 이름이 없음" for p, 영, n in 인물그림(x) if not p or not p.exists() or not 영]
+    if not 프리비즈(c).exists(): 고칠.append(f"글자 없는 프리비즈가 없음(python 도구/미리보기.py 바탕 {c})")
+    if not 시작그림(c).exists(): 볼.append("시작 그림이 없음. 참고 그림과 프리비즈만으로 보낸다. 첫 화면이 그림과 똑같지는 않다")
+    곳그림 = 장소그림(c, x)
+    if 곳그림 and not 곳그림.exists(): 고칠.append(f"장소 그림이 없음({곳그림.name})")
+    elif 곳그림 and "장소그림" in x: 볼.append(f"장소 그림 {곳그림.name}에 그 컷 화면에 나오는 것만 있는지 연다")
+    elif 곳그림:                       # 화면에 안 나오는 것이 많은 장소 그림을 넣으면 그것이 배경에 끼어든다(원칙 1)
+        d = 장소(c)[1]; 안보임, 모두 = 미리보기.안보이는물건(d, next(k for k in 미리보기.풀기(d) if k["번호"] == c))
+        if len(안보임) > 모두 * 2 / 3: 고칠.append(f"장소 물건 {모두}가지 가운데 {len(안보임)}가지가 화면에 안 나오는데 장소 그림({곳그림.name})에는 있다. 할일에 \"장소그림\"을 \"\"로 적어 빼거나, 화면에 나오는 곳만 오린 그림을 적는다")
     if 말 := sorted({m.lower() for m in 겉모습.findall(x["영어"])}): 볼.append(f"생김새를 적은 것 같음({', '.join(말)}). 캐릭터의 색, 옷, 외형이면 뺀다")
     if 몸짓글(c): 볼.append(f"몸짓 '{몸짓글(c)}'이 영어에 들어갔는지 본다")
     elif 누 := 몸짓필요(c): 고칠.append(f"프리비즈에서 {', '.join(누)}의 높이·띄움이 바뀌거나 안겨 간다(앉기, 뛰기, 미끄럼 등). 스토리라인에 '몸짓'을 적고 영어에도 넣는다")
@@ -159,18 +152,18 @@ def 프롬프트(번호):                   # 보낼 영어 글을 만들어 적
         x = d.get(str(c), {}); 고칠, 볼 = 검사(c, x); [print(f"[고칠 것] 컷 {c}: {말}") for 말 in 고칠]; [print(f"[확인] 컷 {c}: {말}") for 말 in 볼]
         if 고칠: 나쁨 = 1; x.pop("프롬프트", None); continue
         x["프롬프트"] = 보낼글(c, x); 설명, 글 = 나눔(x["우리말"], 본, 폭 - 500), 나눔(우리말글(c), 작은, 폭 - 80); 위 = max(236, 52 + 42 * len(설명)); 높이 = 위 + 33 * len(글) + 74
-        im = Image.new("RGB", (폭, 높이), "white"); t = ImageDraw.Draw(im); t.text((460, 18), f"컷 {c}", font=굵은, fill="#1d5fb0"); t.text((460 + 굵은.getlength(f"컷 {c}  "), 24), f"클링 {'4.0' if 사영(x) else '4.5'} · {컷표[c]['길이']:g}초 · {x.get('번수', 1)}번 뽑기", font=작은, fill="#77746c")
+        im = Image.new("RGB", (폭, 높이), "white"); t = ImageDraw.Draw(im); t.text((460, 18), f"컷 {c}", font=굵은, fill="#1d5fb0"); t.text((460 + 굵은.getlength(f"컷 {c}  "), 24), f"시댄스 2.5 · {컷표[c]['길이']:g}초 · {x.get('번수', 1)}번 뽑기", font=작은, fill="#77746c")
         im.paste(첫화면(c, x).convert("RGB").resize((420, 236), Image.LANCZOS), (20, 20))
         for i, 줄 in enumerate(설명): t.text((460, 70 + 42 * i), 줄, font=본, fill="black")
         t.rounded_rectangle((20, 위 + 32, 폭 - 20, 높이 - 10), 10, fill="#f3f2ee")
         for i, 줄 in enumerate(글): t.text((40, 위 + 42 + 33 * i), 줄, font=작은, fill="#333333")
         카드들.append((c, im))
-    print(f"보낼 수 있는 컷 {len(카드들)}개, 모두 {sum(d[str(c)]['초'] * d[str(c)].get('번수', 1) for c, _ in 카드들)}초")
+    초 = sum(d[str(c)]['초'] * d[str(c)].get('번수', 1) for c, _ in 카드들); print(f"보낼 수 있는 컷 {len(카드들)}개, 모두 {초}초, 약 {초 * 초당크레딧}크레딧")
     할일쓰기(d); [p.unlink() for p in 폴더.glob("프롬프트_확인_*.jpg")]
     for n, i in enumerate(range(0, len(카드들), 5), 1):
         묶음 = 카드들[i:i + 5]; 판 = Image.new("RGB", (폭, sum(im.height + 8 for _, im in 묶음)), "#c9c6bd"); y = 0
         for _, im in 묶음: 판.paste(im, (0, y)); y += im.height + 8
-        판.save(폴더 / f"프롬프트_확인_{n}.jpg", quality=88); print(f"08_컷_영상/클링/프롬프트_확인_{n}.jpg (컷 {', '.join(str(c) for c, _ in 묶음)})")
+        판.save(폴더 / f"프롬프트_확인_{n}.jpg", quality=88); print(f"08_컷_영상/컷/프롬프트_확인_{n}.jpg (컷 {', '.join(str(c) for c, _ in 묶음)})")
     return 나쁨
 
 def 승인(번호):
@@ -223,7 +216,6 @@ def 고르기(짝들):
         p = 후보 / f"컷{c:02d}_{n}.mp4"
         if not p.exists(): 결과.append((c, f"{n}번 후보가 없음")); continue
         임시 = 원본 / f"컷{c:02d}.고른것"; shutil.copy2(p, 임시); 바꿔놓기(임시, c, "초안"); d.setdefault(str(c), {})["고른후보"] = n; 할일쓰기(d)
-        if 사영(d[str(c)]): shutil.copy2(원본 / f"컷{c:02d}_초안.mp4", 원본 / f"컷{c:02d}_확정.mp4")      # 4.0은 초안과 확정이 따로 없어 고른 것이 곧 확정본이다
         결과.append(맞추기(c))
     return 결과
 
@@ -232,7 +224,7 @@ def 후보영상(번호):                    # 컷마다 1번, 2번, 3번 후보
     with tempfile.TemporaryDirectory() as 임시:
         for c in 번호:
             할것 += [(c, f"컷 {c} · {p.stem.split('_')[1]}번", p) for p in 후보들(c)]
-            if not 후보들(c): print(f"[알림] 컷 {c}: 클링 후보가 없음")
+            if not 후보들(c): print(f"[알림] 컷 {c}: 받은 후보가 없음")
         def 하나(x):
             i, (c, 이름, p) = x; 띠 = Path(임시) / f"{i}.png"; w = int(글꼴.getlength(이름)) + 28; im = Image.new("RGB", (w, 44), "white"); ImageDraw.Draw(im).text((14, 22), 이름, font=글꼴, fill="black", anchor="lm"); im.save(띠); 나감 = Path(임시) / f"{i}.mp4"
             소리 = bool(실행("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", p).stdout.strip())
@@ -245,7 +237,7 @@ def 후보영상(번호):                    # 컷마다 1번, 2번, 3번 후보
         목록 = Path(임시) / "목록.txt"; 목록.write_text("".join(f"file '{p.as_posix()}'\n" for _, p, _ in 된), encoding="utf-8"); 출력 = 폴더 / "후보_비교.mp4"
         r = 실행("ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", 0, "-i", 목록, "-c", "copy", "-movflags", "+faststart", 출력)
         if r.returncode: print(r.stderr.strip()); return 1
-    print(f"08_컷_영상/클링/후보_비교.mp4 · {len(된)}개"); return 0
+    print(f"08_컷_영상/컷/후보_비교.mp4 · {len(된)}개"); return 0
 
 def 받아쓰기(p):                     # [(시작, 끝, 글)]. 이 컴퓨터 안에서만 돌고 소리를 밖으로 보내지 않는다
     r = 실행("ffmpeg", "-v", "error", "-i", p.resolve(), "-vn", "-af", f"aresample=16000,whisper=model={받아쓰기모델.name}:language=ko:queue=60:format=json:destination=-", "-f", "null", "-", cwd=받아쓰기모델.parent)
@@ -310,7 +302,6 @@ if __name__ == "__main__":
     명령, *a = sys.argv[1:] or [""]
     if 명령 == "프롬프트": sys.exit(프롬프트([int(c) for c in a] or sorted(컷표)))
     if 명령 == "승인": sys.exit(승인([int(c) for c in a]))
-    if 명령 == "올리기" and len(a) in (3, 4): sys.exit(올리기(*a))
     if 명령 == "보내기" and a: sys.exit(보내기([int(c) for c in a]))
     if 명령 == "받기" and a and a[0] in ("초안", "확정"): sys.exit(알리기(받기(a[0], a[1:])))
     if 명령 == "고르기" and a: sys.exit(알리기(고르기(a)))

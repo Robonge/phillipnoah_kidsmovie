@@ -5,8 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 os.chdir(Path(__file__).resolve().parent.parent); 나 = Path("08_컷_영상/프리비즈비교"); 나.mkdir(parents=True, exist_ok=True); W, H, 띠 = 854, 480, 64; 글꼴 = lambda s: ImageFont.truetype("C:/Windows/Fonts/malgunbd.ttf", s)
-할 = json.loads(Path("08_컷_영상/클링/할일.json").read_text(encoding="utf-8")); 줄 = {c["번호"]: c for c in json.loads(Path("05_대본/스토리라인.json").read_text(encoding="utf-8"))["컷"]}
-def 파일(n): x = 할[str(n)]; return Path(f"08_컷_영상/프리비즈/컷{n:02d}.mp4"), Path(f"08_컷_영상/클링/원본/후보/컷{n:02d}_{x.get('고른후보', 1)}.mp4"), x.get("파일시작", 0), x["초"]
+할 = json.loads(Path("08_컷_영상/컷/할일.json").read_text(encoding="utf-8")); 줄 = {c["번호"]: c for c in json.loads(Path("05_대본/스토리라인.json").read_text(encoding="utf-8"))["컷"]}
+def 파일(n): x = 할[str(n)]; return Path(f"08_컷_영상/프리비즈/컷{n:02d}.mp4"), Path(f"08_컷_영상/컷/원본/후보/컷{n:02d}_{x.get('고른후보', 1)}.mp4"), x.get("파일시작", 0), x["초"]
 def 컷(n):
     a, b, s, L = 파일(n); im = Image.new("RGB", (W, 띠), "#1b1b1b"); t = ImageDraw.Draw(im)
     t.text((12, 4), f"컷 {n}", font=글꼴(30), fill="yellow"); t.text((110, 16), 줄[n]["글"], font=글꼴(20), fill="white"); im.save(나 / f"띠{n:02d}.png")

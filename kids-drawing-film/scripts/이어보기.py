@@ -1,4 +1,4 @@
-# 앞 컷의 마지막 화면과 다음 컷의 첫 화면을 나란히 놓아 시선·크기·옷 색·드나드는 방향이 이어지는지 보는 스크립트. 사용법: python 도구/이어보기.py 그림 (클링에 보내기 전 시작·끝 그림) | 클링 (받은 컷 영상)
+# 앞 컷의 마지막 화면과 다음 컷의 첫 화면을 나란히 놓아 시선·크기·옷 색·드나드는 방향이 이어지는지 보는 스크립트. 사용법: python 도구/이어보기.py
 import io, json, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -12,9 +12,7 @@ def 장면(p, 끝):                             # 영상의 첫 화면이나 마
     b = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(L - .12, 0) if 끝 else 0:.2f}", "-i", str(p), "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True).stdout; return Image.open(io.BytesIO(b)).convert("RGB").resize((w, h))
 
 def 실제(방식, c, 끝):
-    if 방식 == "클링": return 장면(작품 / f"08_컷_영상/클링/컷{c:02d}.mp4", 끝)
-    p = 작품 / f"08_컷_영상/클링/그림/컷{c:02d}_{'끝' if 끝 else '첫'}.png"
-    return Image.open(p).convert("RGB").resize((w, h)) if p.exists() else 빈
+    if 방식 == "영상": return 장면(작품 / f"08_컷_영상/컷/컷{c:02d}.mp4", 끝)
 
 def 줄(x):
     방식, a, b = x; R = Image.new("RGB", (w * 4 + 24, h + 띠), "white"); D = ImageDraw.Draw(R); 이름 = "그림" if 방식 == "그림" else "영상"
@@ -23,7 +21,7 @@ def 줄(x):
     return R
 
 if __name__ == "__main__":
-    방식 = sys.argv[1] if len(sys.argv) > 1 else "클링"; 컷 = [c["번호"] for c in json.loads((작품 / "05_대본/스토리라인.json").read_text(encoding="utf-8"))["컷"]]
+    방식 = sys.argv[1] if len(sys.argv) > 1 else "영상"; 컷 = [c["번호"] for c in json.loads((작품 / "05_대본/스토리라인.json").read_text(encoding="utf-8"))["컷"]]
     with ThreadPoolExecutor(6) as ex: 줄들 = list(ex.map(줄, [(방식, a, b) for a, b in zip(컷, 컷[1:])]))
     for p in (작품 / "08_컷_영상").glob(f"이어보기_{방식}_*.jpg"): p.unlink()
     for k in range(0, len(줄들), 7): L = 줄들[k:k + 7]; im = Image.new("RGB", (L[0].width, sum(r.height for r in L)), "white"); [im.paste(r, (0, i * r.height)) for i, r in enumerate(L)]; im.save(작품 / f"08_컷_영상/이어보기_{방식}_{k // 7 + 1}.jpg", quality=88); print(f"08_컷_영상/이어보기_{방식}_{k // 7 + 1}.jpg")

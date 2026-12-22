@@ -1,5 +1,5 @@
 # 컷마다 그 컷 인물의 시트, 시작 그림, 만든 영상의 세 순간을 한 줄로 놓아 인물이 바뀌거나 소품이 빠지지 않았는지 보는 검수판을 만든다(아이 그림과 구도를 견주지 않는다: 영상은 프리비즈를 따른다)
-# 사용법(작업 폴더에서): python 도구/그림대조.py 16=08_컷_영상/클링/컷16.mp4 [17=… …]  → 08_컷_영상/그림대조_16-17.jpg
+# 사용법(작업 폴더에서): python 도구/그림대조.py 16=08_컷_영상/컷/컷16.mp4 [17=… …]  → 08_컷_영상/그림대조_16-17.jpg
 import io, json, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
