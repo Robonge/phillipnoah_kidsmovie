@@ -155,7 +155,7 @@ def 보임(d, c, t):                          # {번호: (화면 가로 자리 0
 
 def 안보이는물건(d, c):                      # 장소의 물건 가운데 컷 내내 화면에 안 나오는 것, 물건 가짓수. 컷영상.py가 장소 그림을 넣어도 되는지 볼 때 쓴다
     이름들 = list(dict.fromkeys(o["이름"] for o in d["장소"][c["장소"]]["물건"] if o.get("이름"))); 표 = {n: i for i, n in enumerate(이름들, 1)}; 빈 = {**c, "숨김": [*c.get("숨김", []), *d["인물"]]}
-    몫 = np.max([np.bincount(그리기(d, 빈, c["길이"] * k / 4, 320, 180, 표)[1].ravel(), minlength=len(표) + 1) for k in range(5)], 0) / 57600; return [n for n, i in 표.items() if 몫[i] < .0005], len(표)
+    몫 = np.max([np.bincount(그리기(d, 빈, c["길이"] * k / 4, 320, 180, 표)[1].ravel(), minlength=len(표) + 1) for k in range(5)], 0) / 57600; return [n for n, i in 표.items() if 몫[i] < .0001], len(표)
 
 def 물리검사(d, 컷들):
     """원칙 2: 사라지거나 저절로 움직이는 것, 벽을 지나는 것, 공중에 뜬 것, 화면 밖에서 벌어지는 일을 찾는다. 일부러 그런 것은 물건의 "스스로"나 컷의 "허용"에 까닭을 적는다."""
