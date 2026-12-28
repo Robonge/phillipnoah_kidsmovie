@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from 대본 import 대본읽기, 작품, 다듬기, 파일시작
-import 미리보기
+import 미리보기, 화면기법
 
 초당크레딧 = 3                      # 시댄스 2.5 초안(480p) 1초에 실제로 든 힉스필드 크레딧(2026-12-22)
 폴더 = 작품 / "08_컷_영상/컷"; 원본 = 폴더 / "원본"
@@ -101,7 +101,7 @@ def 몸짓글(c):                       # 스토리라인에 컷마다 적은 �
 def 앞글(c, x):                       # 프리비즈는 카메라, 자리, 시간만 맡는다. 몸짓과 이동 방식은 글로 적는다. 실제 작품 22컷에 쓴 문장이라 바꾸지 않는다
     처음 = "The video opens exactly on the start image and keeps its look, camera and room. The reference video is a plain block animation whose first frame matches the start image: follow it only for the camera, where each character goes and when. " if 시작그림(c).exists() else "The reference video is a plain block animation: follow it only for the camera, where each character goes and when, and redraw everything to look like the reference images. "
     return 처음 + 몸짓규칙 + "".join(f" Reference image {i} {말}." for i, (_, 말) in enumerate(그림차례(c, x), 1)) + (f" How they move: {'; '.join(q[2] for q in 이동(c))}." if 이동(c) else "")
-def 보낼글(c, x): return f"{앞글(c, x)}\nOne continuous shot. {x['영어'].strip()}\n{소리글(c)}"
+def 보낼글(c, x): return f"{앞글(c, x)}\nOne continuous shot. {x['영어'].strip()}{화면기법.영상글(c)}\n{소리글(c)}"
 겉모습 = re.compile(r"\b(red|orange|yellow|green|blue|purple|pink|white|black|brown|gr[ae]y|golden|fluffy|furry|wearing|dress(?:ed)?|skirt|shirt|jacket|pants|shoes|hat|cap|scarf|ribbon)\b", re.I)
 def 승인값(c, x):                    # 사용자는 시작 그림과 크레딧을 확인한다. 그림, 길이, 번수가 바뀌면 다시 확인받는다
     return [x["초"], x.get("번수", 1)] + [hashlib.sha1(p.read_bytes()).hexdigest()[:10] for p in [시작그림(c)] if p.exists()]
@@ -123,6 +123,7 @@ def 검사(c, x):                       # ([고칠 것], [확인])
     elif 곳그림:                       # 화면에 안 나오는 것이 많은 장소 그림을 넣으면 그것이 배경에 끼어든다(원칙 1)
         d = 장소(c)[1]; 안보임, 모두 = 미리보기.안보이는물건(d, next(k for k in 미리보기.풀기(d) if k["번호"] == c))
         if len(안보임) > 모두 * 2 / 3: 고칠.append(f"장소 물건 {모두}가지 가운데 {len(안보임)}가지가 화면에 안 나오는데 장소 그림({곳그림.name})에는 있다. 할일에 \"장소그림\"을 \"\"로 적어 빼거나, 화면에 나오는 곳만 오린 그림을 적는다")
+    장소없음 = not 곳그림; 볼 += [f"{화면기법.기법들[q['기법']]}('{q.get('영어', '')}')가 시작 그림에 들어갔는지 본다" + ("" if 장소없음 else '. 빈 장소 그림의 빛과 다르면 할일에 "장소그림"을 ""로 적는다') for q in 화면기법.쓰는것(c) if 화면기법.때.get(q.get("기법")) == "시작 그림"]
     if 말 := sorted({m.lower() for m in 겉모습.findall(x["영어"])}): 볼.append(f"생김새를 적은 것 같음({', '.join(말)}). 캐릭터의 색, 옷, 외형이면 뺀다")
     if 몸짓글(c): 볼.append(f"몸짓 '{몸짓글(c)}'이 영어에 들어갔는지 본다")
     elif 누 := 몸짓필요(c): 고칠.append(f"프리비즈에서 {', '.join(누)}의 높이·띄움이 바뀌거나 안겨 간다(앉기, 뛰기, 미끄럼 등). 스토리라인에 '몸짓'을 적고 영어에도 넣는다")
@@ -185,6 +186,7 @@ def 맞추기(c):                       # 확정본이 있으면 확정본, 없�
     if r.returncode: return c, r.stderr.strip()
     r = 실행("ffmpeg", "-v", "error", "-y", "-ss", 시작, "-i", p, "-vn", "-ar", 48000, "-ac", 2, "-t", L + .3, 폴더 / f"컷{c:02d}.wav")
     if r.returncode: return c, "영상에 소리가 없음. 소리를 켜고 다시 만든다"
+    if 화면기법.쓰는가(c, "흐림"): 화면기법.흐리기(폴더 / f"컷{c:02d}.mp4", c, 시작); print(f"컷 {c}: 배경 속도 흐림을 넣음. 얼굴이 또렷한지 처음, 가운데, 끝을 연다")
     print(f"컷 {c}: {p.stem.split('_')[1]}에서 {시작:g}초부터 {L}초"); return c, ""
 
 후보 = 원본 / "후보"
